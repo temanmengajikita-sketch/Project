@@ -14,3 +14,13 @@
 .product-form-wide .primary-button{height:40px}
 @media(max-width:900px){.product-form-wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.product-form-wide{grid-template-columns:1fr}.inline-form{flex-direction:column}.inline-form .primary-button{width:100%}}
+
+.cash-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.cash-form input,.cash-form select{height:39px;border:1px solid #dfe5eb;border-radius:8px;padding:0 10px;background:#fff;color:#202938;font:inherit;font-size:11px;min-width:0}
+.cash-form button{grid-column:1/-1}
+.cash-summary{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0;font-size:11px;color:#637082}
+.cash-summary b{color:#263446}
+.session-box{border:1px solid #e8edf1;border-radius:10px;padding:14px;margin:14px 0}
+.session-box h4{margin:0 0 8px;font-size:13px;color:#263446}
+.session-box p{font-size:11px;color:#778394}
+@media(max-width:700px){.cash-form{grid-template-columns:1fr}.cash-form button{grid-column:auto}}
