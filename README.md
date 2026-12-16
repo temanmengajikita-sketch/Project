@@ -4,13 +4,13 @@ KasirinAja adalah fondasi aplikasi kasir Android dengan pendekatan **offline-fir
 
 ## Status pengembangan
 
-Repository sedang dikembangkan bertahap. Fitur produk, kasir, transaksi, sesi kasir, arus kas, laporan dasar, backup/pemulihan JSON, dan tagihan tertunda telah memiliki implementasi awal. Fitur tersebut tetap memerlukan pengujian menyeluruh pada Android sebelum dinyatakan siap produksi. Pemindaian barcode kamera sudah memiliki integrasi awal ML Kit, tetapi tetap memerlukan uji pada perangkat Android. Printer thermal, sinkronisasi Google Spreadsheet penuh, dan integrasi QRIS otomatis belum tersedia.
+Repository sedang dikembangkan bertahap. Fitur produk, kasir, transaksi, sesi kasir, arus kas, laporan dasar, backup/pemulihan JSON, dan tagihan tertunda telah memiliki implementasi awal. Fitur tersebut tetap memerlukan pengujian menyeluruh pada Android sebelum dinyatakan siap produksi. Pemindaian barcode kamera sudah memiliki integrasi awal ML Kit, tetapi tetap memerlukan uji pada perangkat Android. Printer thermal sudah memiliki integrasi awal untuk pencarian printer dan cetak struk ESC/POS, tetapi perlu pengujian pada perangkat nyata. Sinkronisasi Google Spreadsheet penuh dan integrasi QRIS otomatis belum tersedia.
 
 ## Teknologi
 
 - Nuxt 4, Vue 3, TypeScript
 - Pinia
-- Capacitor 8 untuk Android
+- Capacitor 8 untuk Android (minimum Android 8.0 / API 26)
 - SQLite melalui Capacitor Community SQLite
 - Bun untuk pengelolaan dependensi
 
