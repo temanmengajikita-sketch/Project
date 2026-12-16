@@ -126,6 +126,10 @@ jobs:
 
       - name: Uji SQLite native pada emulator Android
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Runner GitHub-hosted dapat tidak menyediakan KVM; emulator terbaru
+          # menolak -accel off kecuali TCG software emulation diaktifkan eksplisit.
+          ANDROID_I_WANT_MY_TCG: yes
         with:
           api-level: 35
           target: google_apis
