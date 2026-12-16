@@ -276,3 +276,18 @@ button:focus-visible,.primary-button:focus-visible,.secondary-button:focus-visib
 .dark-mode .category-editor input,.dark-mode .category-editor select{border-color:#4b5563;background:#111827;color:#f9fafb}
 .dark-mode .category-delete-editor{border-color:#71343b;background:#302025}
 @media(max-width:520px){.category-management-row{align-items:flex-start;flex-direction:column}.category-actions{width:100%}.category-actions button{flex:1}}
+
+
+/* Product stock movement history */
+.stock-history-panel{margin-top:14px;padding:16px;border:1px solid #dce9e2;border-radius:13px;background:#fff}
+.stock-history-list{display:grid;gap:0;margin-top:10px}
+.stock-history-list>div{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0;border-bottom:1px solid #e5ece8}
+.stock-history-list>div:last-child{border-bottom:0}
+.stock-history-list>div>div{display:grid;gap:4px;min-width:0}
+.stock-history-list small{color:#718078;font-size:11px;line-height:1.5}
+.stock-history-list strong{font-size:15px;font-variant-numeric:tabular-nums}
+.stock-in{color:#16865d}.stock-out{color:#c64d4d}
+.dark-mode .stock-history-panel{background:#1f2937;border-color:#374151}
+.dark-mode .stock-history-list>div{border-color:#374151}
+.dark-mode .stock-history-list small{color:#aab5c5}
+@media(max-width:700px){.stock-history-list>div{align-items:flex-start}.stock-history-list small{overflow-wrap:anywhere}}
