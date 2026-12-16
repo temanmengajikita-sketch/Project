@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Category, DashboardSummary, Product, SaleInput, SaleResult, Unit } from '~/types/database'
+import { calculateStockAfterAdjustment } from './stock'
 
 const DB_NAME = 'kasirinaja'
 const sqlite = new SQLiteConnection(CapacitorSQLite)
@@ -104,8 +105,7 @@ export async function adjustStock(productId:string,delta:number,note:string):Pro
     try {
       const found=await connection.query('SELECT stock_base FROM products WHERE id=? AND active=1',[productId])
       if(!found.values?.length) throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.')
-      const next=Number(found.values[0].stock_base)+delta
-      if(next<0) throw new Error('Stok tidak boleh menjadi negatif.')
+      const next=calculateStockAfterAdjustment(Number(found.values[0].stock_base),delta)
       await connection.run('UPDATE products SET stock_base=?,updated_at=? WHERE id=?',[next,timestamp,productId])
       await connection.run('INSERT INTO stock_movements (id,product_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?)',[id(),productId,'adjustment',delta,reason,timestamp])
       const payload={productId,delta,stockAfter:next,note:reason,createdAt:timestamp}
@@ -117,8 +117,7 @@ export async function adjustStock(productId:string,delta:number,note:string):Pro
   const data=readBrowser()
   const product=data.products.find((item:Product)=>item.id===productId&&item.active!==false)
   if(!product) throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.')
-  const next=Number(product.stockBase)+delta
-  if(next<0) throw new Error('Stok tidak boleh menjadi negatif.')
+  const next=calculateStockAfterAdjustment(Number(product.stockBase),delta)
   product.stockBase=next
   product.updatedAt=timestamp
   data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:productId,operation:'upsert',payload:{productId,delta,stockAfter:next,note:reason,createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
