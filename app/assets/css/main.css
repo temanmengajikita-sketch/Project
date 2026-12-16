@@ -60,3 +60,8 @@
 .dark-mode .side-nav a.selected{background:#164e3b;color:#d1fae5}
 .dark-mode footer{color:#94a3b8}
 @media(max-width:700px){.store-form{grid-template-columns:1fr}.store-form label:nth-child(3){grid-column:auto}.theme-row{align-items:flex-start;flex-direction:column}}
+
+.barcode-entry{display:flex;align-items:center;gap:8px;margin:10px 0}
+.barcode-entry .search-input{flex:1;min-width:0;margin:0}
+.barcode-entry .secondary-button{flex:0 0 auto;white-space:nowrap}
+@media(max-width:480px){.barcode-entry{align-items:stretch;flex-direction:column}.barcode-entry .secondary-button{width:100%}}
