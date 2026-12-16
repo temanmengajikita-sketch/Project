@@ -29,10 +29,11 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Input barcode/SKU manual untuk menambahkan produk ke keranjang.
 - [x] Integrasi awal pemindaian barcode kamera Android menggunakan ML Kit, termasuk pemulihan hasil jika proses aplikasi dihentikan sistem (perlu uji perangkat dan Google Play Services).
 - [x] Workflow build menyiapkan deklarasi kamera dan metadata model barcode ML Kit pada AndroidManifest.
-- [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
+- [x] Integrasi awal printer thermal ESC/POS melalui plugin Capacitor 8: pencarian printer, koneksi, simpan printer utama, tes cetak, dan cetak struk transaksi.
+- [ ] Uji fisik Bluetooth Classic, USB, dan Wi-Fi pada model printer yang digunakan.
 - [x] Fondasi konfigurasi URL/token, antrean lokal, retry counter, dan sinkronisasi manual untuk transaksi melalui kontrak Apps Script.
 - [ ] Deploy dan uji endpoint Google Apps Script milik toko.
-- [x] Antrean sinkronisasi untuk produk, kategori baru, dan penyesuaian stok manual.
+- [x] Antrean sinkronisasi untuk produk (termasuk penonaktifan), kategori baru, dan penyesuaian stok manual.
 - [ ] Antrean sinkronisasi untuk arus kas dan sesi kasir.
 - [ ] Kebijakan konflik dan sinkronisasi dua arah.
 - [x] Preferensi tema gelap/terang tersimpan secara lokal.
@@ -43,7 +44,8 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Simpan dan muat kembali tagihan tertunda.
 - [x] Pengujian unit untuk aturan penyesuaian stok.
 - [ ] Pengujian unit, integrasi, dan perangkat Android untuk seluruh alur (belum mencakup seluruh alur dan perangkat fisik).
-- [ ] Sinkronisasi Google Spreadsheet, kamera barcode, dan printer thermal.
+- [ ] Pengujian perangkat untuk kamera barcode dan printer thermal.
+- [ ] Sinkronisasi Google Spreadsheet penuh, termasuk arus kas dan sesi kasir.
 
 ## Catatan laporan
 - Laba kotor dihitung dari omzet dikurangi harga modal yang disimpan saat transaksi.
