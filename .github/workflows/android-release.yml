@@ -65,7 +65,15 @@ jobs:
           bunx cap sync android
           python3 - <<'PY'
           from pathlib import Path
+          import re
           import xml.etree.ElementTree as ET
+          variables = Path("android/variables.gradle")
+          if variables.exists():
+              text = variables.read_text()
+              updated, count = re.subn(r"minSdkVersion\\s*=\\s*\\d+", "minSdkVersion = 26", text, count=1)
+              if count == 0:
+                  raise SystemExit("minSdkVersion tidak ditemukan di android/variables.gradle")
+              variables.write_text(updated)
           path = Path("android/app/src/main/AndroidManifest.xml")
           tree = ET.parse(path)
           root = tree.getroot()
