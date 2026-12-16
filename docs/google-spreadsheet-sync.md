@@ -1,7 +1,7 @@
 # Integrasi Google Spreadsheet KasirinAja
 
 ## Status
-Klien memiliki konfigurasi URL Web App dan token, tombol sinkronisasi manual, antrean lokal, retry counter, serta penandaan catatan yang sudah diterima. Integrasi belum aktif sampai pengguna membuat dan menerapkan Web App Apps Script. Antrean saat ini mencakup transaksi penjualan/pembatalan, pembuatan/perubahan produk, kategori baru, dan penyesuaian stok manual. Arus kas dan sesi kasir belum dimasukkan. Server contoh menyimpan payload mentah per ID antrean; belum membangun tabel operasional atau sinkronisasi dua arah.
+Klien memiliki konfigurasi URL Web App dan token, tombol sinkronisasi manual, antrean lokal, retry counter, serta penandaan catatan yang sudah diterima. Integrasi belum aktif sampai pengguna membuat dan menerapkan Web App Apps Script. Antrean saat ini mencakup transaksi penjualan/pembatalan, pembuatan/perubahan/penonaktifan produk, kategori baru, penyesuaian stok manual, catatan arus kas, serta pembukaan dan penutupan sesi kasir. Data dikirim sebagai payload JSON generik; server contoh belum membangun tabel operasional atau sinkronisasi dua arah. Server contoh menyimpan payload mentah per ID antrean; belum membangun tabel operasional atau sinkronisasi dua arah.
 
 ## Kontrak permintaan
 Aplikasi mengirim HTTP POST dengan Content-Type `text/plain;charset=utf-8` dan body JSON:
