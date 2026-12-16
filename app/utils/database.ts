@@ -73,7 +73,7 @@ export async function initDatabase() {
 
 export async function listProducts(): Promise<Product[]> {
   await initDatabase()
-  if (!connection) return readBrowser().products
+  if (!connection) return readBrowser().products.filter((product:Product)=>product.active!==false)
   const result = await connection.query('SELECT id,sku,barcode,name,category_id as categoryId,unit_id as unitId,cost_price as costPrice,sell_price as sellPrice,stock_base as stockBase,low_stock_threshold as lowStockThreshold,active,created_at as createdAt,updated_at as updatedAt FROM products WHERE active=1 ORDER BY name')
   return result.values ?? []
 }
