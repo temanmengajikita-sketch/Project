@@ -1,0 +1,128 @@
+name: Bangun APK KasirinAja
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    name: Uji dan bangun APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ambil source code
+        uses: actions/checkout@v4
+
+      - name: Siapkan Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Siapkan Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Siapkan Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instal dependensi
+        run: bun install
+
+      - name: Pemeriksaan tipe
+        run: bun run typecheck
+
+      - name: Jalankan pengujian
+        run: bun run test
+
+      - name: Bangun aplikasi web
+        run: bun run generate
+
+      - name: Siapkan platform Android jika belum tersedia
+        run: |
+          if [ ! -d android ]; then
+            bunx cap add android
+          fi
+          bunx cap sync android
+
+      - name: Bangun APK Release
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Validasi APK
+        id: apk
+        shell: bash
+        run: |
+          APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -f "$APK" ]; then
+            APK="android/app/build/outputs/apk/release/app-release.apk"
+          fi
+          test -f "$APK" || { echo "APK Release tidak ditemukan." >&2; exit 1; }
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+
+      - name: Siapkan alat penandatanganan Android
+        run: |
+          SDK_TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          echo "BUILD_TOOLS=$SDK_TOOLS" >> "$GITHUB_ENV"
+
+      - name: Tandatangani APK jika keystore tersedia
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Keystore Release belum lengkap. Build dihentikan agar tidak menerbitkan APK tanpa tanda tangan." >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/kasirinaja-release.p12"
+          "$BUILD_TOOLS/zipalign" -f -v 4 "${{ steps.apk.outputs.apk_path }}" "$RUNNER_TEMP/KasirinAja-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$RUNNER_TEMP/kasirinaja-release.p12" \
+            --ks-type PKCS12 \
+            --ks-pass "pass:$KEYSTORE_PASSWORD" \
+            --key-pass "pass:$KEY_PASSWORD" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --out "$RUNNER_TEMP/KasirinAja-release.apk" \
+            "$RUNNER_TEMP/KasirinAja-aligned.apk"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$RUNNER_TEMP/KasirinAja-release.apk"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Siapkan nama APK dan checksum
+        id: package
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then VERSION="0.0.0-manual"; fi
+          mkdir -p release
+          cp "$RUNNER_TEMP/KasirinAja-release.apk" "release/KasirinAja-v${VERSION}-release.apk"
+          cd release
+          sha256sum "KasirinAja-v${VERSION}-release.apk" > "KasirinAja-v${VERSION}-release.apk.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Unggah APK sebagai artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KasirinAja-v${{ steps.package.outputs.version }}-release
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Buat GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: KasirinAja v${{ steps.package.outputs.version }}
+          generate_release_notes: true
+          files: release/*
+          fail_on_unmatched_files: true
