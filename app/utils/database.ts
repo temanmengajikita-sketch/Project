@@ -145,7 +145,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
       }
       if(input.paymentMethod==='cash') await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)',[id(),'in','Penjualan tunai',total,'Pembayaran transaksi',createdAt,saleId])
       if(input.paymentMethod==='cash' && input.cashierSessionId) await connection.run('UPDATE cashier_sessions SET expected_cash=expected_cash+? WHERE id=? AND status=\'open\'',[total,input.cashierSessionId])
-      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'sale',saleId,'upsert',JSON.stringify({id:saleId,subtotal,discount,total,paymentMethod:input.paymentMethod,createdAt}),createdAt])
+      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'sale',saleId,'upsert',JSON.stringify({id:saleId,subtotal,discount,total,paymentMethod:input.paymentMethod,amountPaid,change,createdAt,cashierSessionId:input.cashierSessionId||null,items:lines.map(line=>({productId:line.product.id,name:line.product.name,sku:line.product.sku,quantity:line.quantity,unitPrice:line.price,costPrice:Number(line.product.cost_price||0),lineTotal:line.lineTotal}))}),createdAt])
       await connection.commitTransaction()
       return {id:saleId,subtotal,discount:discount+lines.reduce((s,l)=>s+l.discount,0),total,amountPaid,change,createdAt}
     } catch(error) { await connection.rollbackTransaction(); throw error }
@@ -156,7 +156,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
   if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
   for(const line of lines)line.p.stockBase-=line.item.quantity
   const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),cashierSessionId:input.cashierSessionId||null,itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
-  if(input.paymentMethod==='cash'){const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
+  if(input.paymentMethod==='cash'){const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,operation:'upsert',payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
   return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
 }
 export async function dashboardSummary(): Promise<DashboardSummary> {
