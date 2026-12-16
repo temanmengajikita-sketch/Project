@@ -4,7 +4,7 @@ KasirinAja adalah fondasi aplikasi kasir Android dengan pendekatan **offline-fir
 
 ## Status pengembangan
 
-Repository sedang dikembangkan bertahap. Fitur produk, kasir, transaksi, sesi kasir, arus kas, laporan dasar, backup/pemulihan JSON, dan tagihan tertunda telah memiliki implementasi awal. Fitur tersebut tetap memerlukan pengujian menyeluruh pada Android sebelum dinyatakan siap produksi. Printer thermal, sinkronisasi Google Spreadsheet, pemindaian kamera, dan integrasi QRIS otomatis belum tersedia.
+Repository sedang dikembangkan bertahap. Fitur produk, kasir, transaksi, sesi kasir, arus kas, laporan dasar, backup/pemulihan JSON, dan tagihan tertunda telah memiliki implementasi awal. Fitur tersebut tetap memerlukan pengujian menyeluruh pada Android sebelum dinyatakan siap produksi. Pemindaian barcode kamera sudah memiliki integrasi awal ML Kit, tetapi tetap memerlukan uji pada perangkat Android. Printer thermal, sinkronisasi Google Spreadsheet penuh, dan integrasi QRIS otomatis belum tersedia.
 
 ## Teknologi
 
