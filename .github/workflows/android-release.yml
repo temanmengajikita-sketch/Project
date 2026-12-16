@@ -63,6 +63,28 @@ jobs:
             bunx cap add android
           fi
           bunx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(path)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          permission = "android.permission.CAMERA"
+          if not any(node.tag == "uses-permission" and node.get(android + "name") == permission for node in root):
+              node = ET.Element("uses-permission")
+              node.set(android + "name", permission)
+              root.insert(0, node)
+          application = root.find("application")
+          if application is None:
+              raise SystemExit("Elemen application tidak ditemukan pada AndroidManifest.xml")
+          key = "com.google.mlkit.vision.DEPENDENCIES"
+          if not any(node.tag == "meta-data" and node.get(android + "name") == key for node in application):
+              node = ET.SubElement(application, "meta-data")
+              node.set(android + "name", key)
+              node.set(android + "value", "barcode_ui")
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+          PY
 
       - name: Tambahkan repositori Maven alternatif
         run: |
