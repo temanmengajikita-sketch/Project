@@ -26,7 +26,7 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Uji alur transaksi end-to-end pada perangkat Android.
 - [x] Konfirmasi manual pembayaran QRIS sebelum transaksi dicatat (tanpa integrasi payment gateway).
 - [x] Input barcode/SKU manual untuk menambahkan produk ke keranjang.
-- [ ] Pemindaian barcode menggunakan kamera Android.
+- [x] Integrasi awal pemindaian barcode kamera Android menggunakan ML Kit (perlu uji perangkat dan Google Play Services).
 - [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
 - [x] Fondasi konfigurasi URL/token, antrean lokal, retry counter, dan sinkronisasi manual untuk transaksi melalui kontrak Apps Script.
 - [ ] Deploy dan uji endpoint Google Apps Script milik toko.
@@ -38,7 +38,7 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Pengumuman dari spreadsheet.
 - [x] Ekspor laporan penjualan ke CSV.
 - [x] Simpan dan muat kembali tagihan tertunda.
-- [ ] Pengujian unit, integrasi, dan perangkat Android.
+- [ ] Pengujian unit, integrasi, dan perangkat Android (belum mencakup seluruh alur dan perangkat fisik).
 - [ ] Sinkronisasi Google Spreadsheet, kamera barcode, dan printer thermal.
 
 ## Catatan laporan
