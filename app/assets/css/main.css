@@ -220,3 +220,14 @@ button:focus-visible,.primary-button:focus-visible,.secondary-button:focus-visib
 
 .product-form-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.product-form-actions .primary-button{margin:0}
 @media(max-width:700px){.product-form-actions{display:grid;grid-template-columns:1fr}.product-form-actions button{width:100%}}
+
+
+/* Product inventory status and independent category filters */
+.stock-state{display:inline-flex;align-items:center;width:max-content;margin-top:5px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.4}
+.stock-safe{background:#e8f5ee;color:#18734e}
+.stock-low{background:#fff4dc;color:#94620b}
+.stock-empty{background:#fdeaea;color:#a93636}
+.product-list-filter{margin:8px 0 12px}
+.dark-mode .stock-safe{background:#164e3b;color:#bbf7d0}
+.dark-mode .stock-low{background:#59421a;color:#fde68a}
+.dark-mode .stock-empty{background:#5b2525;color:#fecaca}
