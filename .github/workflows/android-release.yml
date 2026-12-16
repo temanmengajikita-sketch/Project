@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# Hindari beberapa build Android berjalan bersamaan untuk commit yang sama.
+concurrency:
+  group: kasirinaja-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-release:
     name: Uji dan bangun APK
