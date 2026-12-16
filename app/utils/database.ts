@@ -326,9 +326,16 @@ export async function importBackup(file:File):Promise<void> {
       await connection.commitTransaction()
     } catch(error) { await connection.rollbackTransaction(); throw error }
   } else {
-    const required=['categories','units','products','sales','cashEntries','sessions']
-    for(const key of required) if(source[key]!==undefined&&!Array.isArray(source[key])) throw new Error('Struktur backup tidak valid: '+key)
-    const normalized={categories:source.categories??[],units:source.units??[],products:source.products??[],sales:source.sales??[],cashEntries:source.cashEntries??source.cash_entries??[],sessions:source.sessions??source.cashier_sessions??[],outbox:source.outbox??source.sync_outbox??[],openBills:source.openBills??source.open_bills??[]}
+    const aliases:Record<string,string[]>={categories:['categories'],units:['units'],products:['products'],sales:['sales'],cashEntries:['cashEntries','cash_entries'],sessions:['sessions','cashier_sessions'],outbox:['outbox','sync_outbox'],openBills:['openBills','open_bills'],saleItems:['saleItems','sale_items']}
+    for(const [target,keys] of Object.entries(aliases)){const key=keys.find(candidate=>source[candidate]!==undefined);if(key&&!Array.isArray(source[key]))throw new Error('Struktur backup tidak valid: '+key)}
+    const pick=(row:any,...keys:string[])=>{for(const key of keys)if(row[key]!==undefined)return row[key];return null}
+    const products=(source.products??[]).map((row:any)=>({...row,categoryId:pick(row,'categoryId','category_id'),unitId:pick(row,'unitId','unit_id'),costPrice:Number(pick(row,'costPrice','cost_price')??0),sellPrice:Number(pick(row,'sellPrice','sell_price')??0),stockBase:Number(pick(row,'stockBase','stock_base')??0),lowStockThreshold:Number(pick(row,'lowStockThreshold','low_stock_threshold')??0),createdAt:pick(row,'createdAt','created_at'),updatedAt:pick(row,'updatedAt','updated_at'),active:pick(row,'active')!==0&&pick(row,'active')!==false}))
+    const sessions=(source.sessions??source.cashier_sessions??[]).map((row:any)=>({...row,openedAt:pick(row,'openedAt','opened_at'),closedAt:pick(row,'closedAt','closed_at'),openingCash:Number(pick(row,'openingCash','opening_cash')??0),expectedCash:Number(pick(row,'expectedCash','expected_cash')??0),countedCash:pick(row,'countedCash','counted_cash')}))
+    const cashEntries=(source.cashEntries??source.cash_entries??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at'),saleId:pick(row,'saleId','sale_id')}))
+    const saleItems=source.saleItems??source.sale_items??[]
+    const sales=(source.sales??[]).map((row:any)=>{const saleId=String(row.id);const items=saleItems.filter((item:any)=>String(pick(item,'saleId','sale_id'))===saleId).map((item:any)=>({productId:pick(item,'productId','product_id'),name:pick(item,'name','product_name'),quantity:Number(item.quantity??0),unitPrice:Number(pick(item,'unitPrice','unit_price')??0),costPrice:Number(pick(item,'costPrice','cost_price')??0),lineTotal:Number(pick(item,'lineTotal','line_total')??0)}));return {...row,createdAt:pick(row,'createdAt','created_at')??row.date,paymentMethod:pick(row,'paymentMethod','payment_method'),amountPaid:Number(pick(row,'amountPaid','amount_paid')??0),change:Number(pick(row,'change','change_amount')??0),cashierSessionId:pick(row,'cashierSessionId','cashier_session_id'),itemsDetail:Array.isArray(row.itemsDetail)?row.itemsDetail:items,status:row.status??'completed'}})
+    const outbox=(source.outbox??source.sync_outbox??[]).map((row:any)=>({...row,entityType:pick(row,'entityType','entity_type'),entityId:pick(row,'entityId','entity_id'),createdAt:pick(row,'createdAt','created_at'),lastError:pick(row,'lastError','last_error'),payload:typeof row.payload==='string'?row.payload:row.payload}))
+    const normalized={categories:source.categories??[],units:source.units??[],products,sales,cashEntries,sessions,outbox,openBills:source.openBills??source.open_bills??[]}
     writeBrowser(normalized)
   }
 }
