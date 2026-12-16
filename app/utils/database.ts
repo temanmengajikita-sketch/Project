@@ -186,7 +186,7 @@ export async function listCashEntries():Promise<any[]> {
 export async function exportBackup():Promise<Blob> {
   await initDatabase()
   let data:any
-  if(connection){const tables=['categories','units','products','cashier_sessions','sales','sale_items','stock_movements','cash_entries','open_bills'];data={};for(const table of tables){const r=await connection.query(`SELECT * FROM ${table}`);data[table]=r.values??[]}}
+  if(connection){const tables=['categories','units','products','cashier_sessions','sales','sale_items','stock_movements','cash_entries','open_bills','sync_outbox','app_metadata'];data={};for(const table of tables){const r=await connection.query(`SELECT * FROM ${table}`);data[table]=r.values??[]}}
   else data=readBrowser()
   const payload={format:'KasirinAjaBackup',version:1,createdAt:now(),data}
   const raw=JSON.stringify(payload)
@@ -269,4 +269,45 @@ export async function getSalesReport(fromDate:string,toDate:string):Promise<any>
   const result=await connection.query("SELECT (SELECT COALESCE(SUM(total),0) FROM sales WHERE status='completed' AND date(created_at) BETWEEN date(?) AND date(?)) AS sales,(SELECT COUNT(*) FROM sales WHERE status='completed' AND date(created_at) BETWEEN date(?) AND date(?)) AS transactions,(SELECT COALESCE(SUM(si.cost_price*si.quantity),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='completed' AND si.cost_snapshot_known=1 AND date(s.created_at) BETWEEN date(?) AND date(?)) AS known_cost,(SELECT COALESCE(SUM(si.quantity),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='completed' AND si.cost_snapshot_known=0 AND date(s.created_at) BETWEEN date(?) AND date(?)) AS unknown_items",[fromDate,toDate,fromDate,toDate,fromDate,toDate,fromDate,toDate])
   const row=result.values?.[0]??{}
   return {sales:Number(row.sales||0),knownCost:Number(row.known_cost||0),profit:Number(row.sales||0)-Number(row.known_cost||0),transactions:Number(row.transactions||0),unknownItems:Number(row.unknown_items||0),fromDate,toDate}
+}
+
+export async function importBackup(file:File):Promise<void> {
+  await initDatabase()
+  if(!file||file.size<=0||file.size>50*1024*1024) throw new Error('File backup kosong atau melebihi batas 50 MB.')
+  let envelope:any
+  try { envelope=JSON.parse(await file.text()) } catch { throw new Error('File backup bukan JSON yang valid.') }
+  if(envelope?.payload?.format!=='KasirinAjaBackup'||envelope?.payload?.version!==1||!envelope?.payload?.data||typeof envelope.checksum!=='string') throw new Error('Format backup tidak dikenali.')
+  const raw=JSON.stringify(envelope.payload)
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))
+  const actual=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('')
+  if(actual!==envelope.checksum.toLowerCase()) throw new Error('Checksum tidak cocok. File mungkin rusak atau berubah.')
+  const source=envelope.payload.data
+  const tableNames=['categories','units','products','cashier_sessions','sales','sale_items','stock_movements','cash_entries','open_bills','sync_outbox','app_metadata']
+  if(connection) {
+    const tables:Record<string,any[]>={}
+    for(const name of tableNames) {
+      const rows=source[name]
+      if(rows!==undefined&&!Array.isArray(rows)) throw new Error('Struktur tabel backup tidak valid: '+name)
+      tables[name]=rows??[]
+    }
+    await connection.beginTransaction()
+    try {
+      for(const name of [...tableNames].reverse()) await connection.run('DELETE FROM '+name)
+      for(const name of tableNames) {
+        for(const row of tables[name]) {
+          if(!row||typeof row!=='object'||Array.isArray(row)) throw new Error('Baris backup tidak valid: '+name)
+          const keys=Object.keys(row)
+          if(!keys.length||keys.some(key=>!/^[a-z_]+$/.test(key))) throw new Error('Kolom backup tidak valid: '+name)
+          const placeholders=keys.map(()=>'?').join(',')
+          await connection.run('INSERT INTO '+name+' ('+keys.join(',')+') VALUES ('+placeholders+')',keys.map(key=>row[key]??null))
+        }
+      }
+      await connection.commitTransaction()
+    } catch(error) { await connection.rollbackTransaction(); throw error }
+  } else {
+    const required=['categories','units','products','sales','cashEntries','sessions']
+    for(const key of required) if(source[key]!==undefined&&!Array.isArray(source[key])) throw new Error('Struktur backup tidak valid: '+key)
+    const normalized={categories:source.categories??[],units:source.units??[],products:source.products??[],sales:source.sales??[],cashEntries:source.cashEntries??[],sessions:source.sessions??[],outbox:source.outbox??[],openBills:source.openBills??[]}
+    writeBrowser(normalized)
+  }
 }
