@@ -65,3 +65,103 @@
 .barcode-entry .search-input{flex:1;min-width:0;margin:0}
 .barcode-entry .secondary-button{flex:0 0 auto;white-space:nowrap}
 @media(max-width:480px){.barcode-entry{align-items:stretch;flex-direction:column}.barcode-entry .secondary-button{width:100%}}
+
+
+/* KasirinAja Motion Design v1.0 — Expressive, restrained, accessible */
+:root{
+  --ka-primary:#087A58;
+  --ka-primary-pressed:#075E46;
+  --ka-motion-fast:120ms;
+  --ka-motion-normal:220ms;
+  --ka-motion-emphasis:300ms;
+  --ka-motion-ease:cubic-bezier(.2,.75,.25,1);
+}
+.app-shell{
+  transition:background-color 250ms ease,color 250ms ease;
+}
+.main-area > section{
+  animation:ka-page-enter var(--ka-motion-emphasis) var(--ka-motion-ease) both;
+}
+.main-area > section:nth-of-type(2){animation-delay:35ms}
+.main-area > section:nth-of-type(3){animation-delay:65ms}
+@keyframes ka-page-enter{
+  from{opacity:0;transform:translateX(9px)}
+  to{opacity:1;transform:translateX(0)}
+}
+.panel,.stat-card,.welcome,.session-box,.product-tile{
+  transition:background-color 220ms ease,border-color 220ms ease,box-shadow 180ms ease,transform 150ms ease;
+}
+.stats-grid .stat-card{
+  animation:ka-card-enter 260ms var(--ka-motion-ease) both;
+}
+.stats-grid .stat-card:nth-child(2){animation-delay:45ms}
+.stats-grid .stat-card:nth-child(3){animation-delay:90ms}
+.stats-grid .stat-card:nth-child(4){animation-delay:135ms}
+@keyframes ka-card-enter{
+  from{opacity:0;transform:translateY(8px)}
+  to{opacity:1;transform:translateY(0)}
+}
+button,.primary-button,.secondary-button,.danger-button,.side-nav a{
+  transition:transform 130ms ease,background-color 180ms ease,border-color 180ms ease,color 180ms ease,box-shadow 180ms ease;
+  -webkit-tap-highlight-color:transparent;
+}
+button:active,.primary-button:active,.secondary-button:active,.product-tile:active{
+  transform:scale(.975);
+}
+button:focus-visible,.primary-button:focus-visible,.secondary-button:focus-visible,.side-nav a:focus-visible{
+  outline:3px solid #087A5840;
+  outline-offset:2px;
+}
+.product-tile:hover:not(:disabled),.panel:hover,.stat-card:hover{
+  box-shadow:0 5px 18px rgba(19,52,39,.055);
+}
+.product-tile:disabled{
+  opacity:.48;
+  cursor:not-allowed;
+}
+.cart-list>div,.simple-list>div{
+  animation:ka-row-enter 200ms var(--ka-motion-ease) both;
+}
+@keyframes ka-row-enter{
+  from{opacity:0;transform:translateY(5px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.qty-controls button{
+  transition:transform 120ms ease,background-color 150ms ease;
+}
+.cart-total strong,.change-label b,.stat-card strong{
+  font-variant-numeric:tabular-nums;
+  transition:color 180ms ease;
+}
+.empty-chart .chart-bars i{
+  transform-origin:bottom;
+  animation:ka-chart-grow 650ms var(--ka-motion-ease) both;
+}
+.empty-chart .chart-bars i:nth-child(2){animation-delay:45ms}
+.empty-chart .chart-bars i:nth-child(3){animation-delay:90ms}
+.empty-chart .chart-bars i:nth-child(4){animation-delay:135ms}
+.empty-chart .chart-bars i:nth-child(5){animation-delay:180ms}
+.empty-chart .chart-bars i:nth-child(6){animation-delay:225ms}
+.empty-chart .chart-bars i:nth-child(7){animation-delay:270ms}
+@keyframes ka-chart-grow{
+  from{transform:scaleY(.08);opacity:.35}
+  to{transform:scaleY(1);opacity:1}
+}
+.notice{
+  animation:ka-notice-enter 220ms var(--ka-motion-ease) both;
+}
+@keyframes ka-notice-enter{
+  from{opacity:0;transform:translateY(6px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.main-area{
+  scroll-behavior:smooth;
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{
+    scroll-behavior:auto!important;
+    animation-duration:.01ms!important;
+    animation-iteration-count:1!important;
+    transition-duration:.01ms!important;
+  }
+}
