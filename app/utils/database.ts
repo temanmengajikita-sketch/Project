@@ -1,0 +1,191 @@
+import { Capacitor } from '@capacitor/core'
+import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
+import type { Category, DashboardSummary, Product, SaleInput, SaleResult, Unit } from '~/types/database'
+
+const DB_NAME = 'kasirinaja'
+const sqlite = new SQLiteConnection(CapacitorSQLite)
+let connection: SQLiteDBConnection | null = null
+let ready: Promise<void> | null = null
+const browserKey = 'kasirinaja-db-v1'
+
+const schema = [
+  `CREATE TABLE IF NOT EXISTS categories (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS units (id TEXT PRIMARY KEY, name TEXT NOT NULL, symbol TEXT NOT NULL, base_factor INTEGER NOT NULL DEFAULT 1 CHECK(base_factor > 0))`,
+  `CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, sku TEXT, barcode TEXT, name TEXT NOT NULL, category_id TEXT REFERENCES categories(id) ON DELETE SET NULL, unit_id TEXT REFERENCES units(id) ON DELETE SET NULL, cost_price INTEGER NOT NULL DEFAULT 0 CHECK(cost_price >= 0), sell_price INTEGER NOT NULL CHECK(sell_price >= 0), stock_base INTEGER NOT NULL DEFAULT 0 CHECK(stock_base >= 0), low_stock_threshold INTEGER NOT NULL DEFAULT 0 CHECK(low_stock_threshold >= 0), active INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_products_sku ON products(sku) WHERE sku IS NOT NULL AND sku <> ''`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL AND barcode <> ''`,
+  `CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)`,
+  `CREATE TABLE IF NOT EXISTS cashier_sessions (id TEXT PRIMARY KEY, opened_at TEXT NOT NULL, closed_at TEXT, opening_cash INTEGER NOT NULL DEFAULT 0, expected_cash INTEGER NOT NULL DEFAULT 0, counted_cash INTEGER, difference INTEGER, status TEXT NOT NULL CHECK(status IN ('open','closed')))`,
+  `CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, payment_method TEXT NOT NULL, amount_paid INTEGER NOT NULL, change_amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'completed', cashier_session_id TEXT REFERENCES cashier_sessions(id), reversed_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS sale_items (id TEXT PRIMARY KEY, sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE, product_id TEXT REFERENCES products(id), product_name TEXT NOT NULL, sku_snapshot TEXT, quantity INTEGER NOT NULL CHECK(quantity > 0), unit_price INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, line_total INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS stock_movements (id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), sale_id TEXT REFERENCES sales(id), movement_type TEXT NOT NULL, quantity_delta INTEGER NOT NULL, note TEXT, created_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS cash_entries (id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK(type IN ('in','out')), category TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), note TEXT, created_at TEXT NOT NULL, sale_id TEXT REFERENCES sales(id))`,
+  `CREATE TABLE IF NOT EXISTS open_bills (id TEXT PRIMARY KEY, label TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sync_outbox (id TEXT PRIMARY KEY, entity_type TEXT NOT NULL, entity_id TEXT NOT NULL, operation TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'pending', last_error TEXT)`,
+  `CREATE INDEX IF NOT EXISTS idx_outbox_status ON sync_outbox(status, created_at)`,
+  `CREATE TABLE IF NOT EXISTS app_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)`
+]
+
+function id() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` }
+function now() { return new Date().toISOString() }
+function readBrowser(): Record<string, any[]> {
+  try { return JSON.parse(localStorage.getItem(browserKey) || '{"categories":[],"units":[],"products":[],"sales":[],"cashEntries":[],"sessions":[],"outbox":[]}') }
+  catch { return { categories: [], units: [], products: [], sales: [], cashEntries: [], sessions: [], outbox: [] } }
+}
+function writeBrowser(data: Record<string, any[]>) { localStorage.setItem(browserKey, JSON.stringify(data)) }
+
+export async function initDatabase() {
+  if (ready) return ready
+  ready = (async () => {
+    if (!Capacitor.isNativePlatform()) {
+      const data = readBrowser()
+      if (!data.units.length) { data.units = [{ id: 'unit-pcs', name: 'Buah', symbol: 'pcs', baseFactor: 1 }] ; writeBrowser(data) }
+      return
+    }
+    const consistency = await sqlite.checkConnectionsConsistency()
+    const exists = await sqlite.isConnection(DB_NAME, false)
+    connection = consistency.result && exists.result ? await sqlite.retrieveConnection(DB_NAME, false) : await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false)
+    await connection.open()
+    for (const statement of schema) await connection.execute(statement)
+    await connection.run('INSERT OR IGNORE INTO units (id,name,symbol,base_factor) VALUES (?,?,?,?)', ['unit-pcs','Buah','pcs',1])
+    await connection.run('INSERT OR REPLACE INTO app_metadata (key,value) VALUES (?,?)', ['schema_version','1'])
+  })()
+  return ready
+}
+
+export async function listProducts(): Promise<Product[]> {
+  await initDatabase()
+  if (!connection) return readBrowser().products
+  const result = await connection.query('SELECT id,sku,barcode,name,category_id as categoryId,unit_id as unitId,cost_price as costPrice,sell_price as sellPrice,stock_base as stockBase,low_stock_threshold as lowStockThreshold,active,created_at as createdAt,updated_at as updatedAt FROM products WHERE active=1 ORDER BY name')
+  return result.values ?? []
+}
+export async function saveProduct(input: Partial<Product> & { name: string; sellPrice: number }): Promise<Product> {
+  await initDatabase()
+  const timestamp = now()
+  const product: Product = { id: input.id || id(), sku: input.sku || null, barcode: input.barcode || null, name: input.name.trim(), categoryId: input.categoryId || null, unitId: input.unitId || 'unit-pcs', costPrice: Math.max(0, Math.round(input.costPrice || 0)), sellPrice: Math.max(0, Math.round(input.sellPrice)), stockBase: Math.max(0, Math.round(input.stockBase || 0)), lowStockThreshold: Math.max(0, Math.round(input.lowStockThreshold || 0)), active: input.active ?? true, createdAt: input.createdAt || timestamp, updatedAt: timestamp }
+  if (!product.name || product.sellPrice <= 0) throw new Error('Nama dan harga jual wajib diisi dengan benar.')
+  if (connection) await connection.run('INSERT INTO products (id,sku,barcode,name,category_id,unit_id,cost_price,sell_price,stock_base,low_stock_threshold,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sku=excluded.sku,barcode=excluded.barcode,name=excluded.name,category_id=excluded.category_id,unit_id=excluded.unit_id,cost_price=excluded.cost_price,sell_price=excluded.sell_price,stock_base=excluded.stock_base,low_stock_threshold=excluded.low_stock_threshold,active=excluded.active,updated_at=excluded.updated_at', [product.id,product.sku,product.barcode,product.name,product.categoryId,product.unitId,product.costPrice,product.sellPrice,product.stockBase,product.lowStockThreshold,product.active ? 1 : 0,product.createdAt,product.updatedAt])
+  else { const data=readBrowser(); const index=data.products.findIndex((p:Product)=>p.id===product.id); if(index>=0)data.products[index]=product;else data.products.push(product);writeBrowser(data) }
+  return product
+}
+export async function deleteProduct(productId: string) {
+  await initDatabase()
+  if (connection) await connection.run('UPDATE products SET active=0,updated_at=? WHERE id=?',[now(),productId])
+  else { const data=readBrowser(); data.products=data.products.filter((p:Product)=>p.id!==productId);writeBrowser(data) }
+}
+export async function listCategories(): Promise<Category[]> {
+  await initDatabase()
+  if (!connection) return readBrowser().categories
+  const result=await connection.query('SELECT id,name,created_at as createdAt FROM categories ORDER BY name')
+  return result.values ?? []
+}
+export async function saveCategory(name: string): Promise<Category> {
+  await initDatabase()
+  const category={id:id(),name:name.trim(),createdAt:now()}
+  if(!category.name) throw new Error('Nama kategori wajib diisi.')
+  if(connection) await connection.run('INSERT INTO categories (id,name,created_at) VALUES (?,?,?)',[category.id,category.name,category.createdAt])
+  else {const data=readBrowser();if(data.categories.some((c:Category)=>c.name.toLowerCase()===category.name.toLowerCase()))throw new Error('Kategori sudah ada.');data.categories.push(category);writeBrowser(data)}
+  return category
+}
+export async function listUnits(): Promise<Unit[]> {
+  await initDatabase()
+  if(!connection) return readBrowser().units
+  const result=await connection.query('SELECT id,name,symbol,base_factor as baseFactor FROM units ORDER BY name')
+  return result.values ?? []
+}
+export async function checkout(input: SaleInput): Promise<SaleResult> {
+  await initDatabase()
+  if(!input.items.length) throw new Error('Keranjang masih kosong.')
+  if(connection) {
+    await connection.beginTransaction()
+    try {
+      let subtotal=0
+      const lines=[]
+      for(const item of input.items) {
+        if(!Number.isInteger(item.quantity)||item.quantity<=0) throw new Error('Jumlah barang tidak valid.')
+        const found=await connection.query('SELECT id,name,sku,sell_price,stock_base FROM products WHERE id=? AND active=1',[item.productId])
+        const p=found.values?.[0] as any
+        if(!p) throw new Error('Produk tidak ditemukan.')
+        if(Number(p.stock_base)<item.quantity) throw new Error(`Stok ${p.name} tidak mencukupi.`)
+        const price=item.unitPrice ?? Number(p.sell_price)
+        const discount=Math.max(0,Math.min(price*item.quantity,Math.round(item.discount||0)))
+        const lineTotal=price*item.quantity-discount
+        subtotal+=price*item.quantity
+        lines.push({product:p,quantity:item.quantity,price,discount,lineTotal})
+      }
+      const discount=Math.max(0,Math.min(subtotal,Math.round(input.discount||0)))
+      const total=subtotal-discount-lines.reduce((sum,l)=>sum+l.discount,0)
+      if(input.paymentMethod==='cash'&&input.amountPaid<total) throw new Error('Uang pembayaran kurang.')
+      const amountPaid=input.paymentMethod==='cash'?Math.round(input.amountPaid):total
+      const change=Math.max(0,amountPaid-total)
+      const saleId=id(), createdAt=now()
+      await connection.run('INSERT INTO sales (id,created_at,subtotal,discount,total,payment_method,amount_paid,change_amount,status,cashier_session_id) VALUES (?,?,?,?,?,?,?,?,?,?)',[saleId,createdAt,subtotal,discount+lines.reduce((s,l)=>s+l.discount,0),total,input.paymentMethod,amountPaid,change,'completed',input.cashierSessionId||null])
+      for(const line of lines) {
+        await connection.run('INSERT INTO sale_items (id,sale_id,product_id,product_name,sku_snapshot,quantity,unit_price,discount,line_total) VALUES (?,?,?,?,?,?,?,?,?)',[id(),saleId,line.product.id,line.product.name,line.product.sku,line.quantity,line.price,line.discount,line.lineTotal])
+        await connection.run('UPDATE products SET stock_base=stock_base-?,updated_at=? WHERE id=?',[line.quantity,createdAt,line.product.id])
+        await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),line.product.id,saleId,'sale',-line.quantity,'Penjualan',createdAt])
+      }
+      if(input.paymentMethod==='cash') await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)',[id(),'in','Penjualan tunai',total,'Pembayaran transaksi',createdAt,saleId])
+      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'sale',saleId,'upsert',JSON.stringify({id:saleId,subtotal,discount,total,paymentMethod:input.paymentMethod,createdAt}),createdAt])
+      await connection.commitTransaction()
+      return {id:saleId,subtotal,discount:discount+lines.reduce((s,l)=>s+l.discount,0),total,amountPaid,change,createdAt}
+    } catch(error) { await connection.rollbackTransaction(); throw error }
+  }
+  const data=readBrowser();let subtotal=0;const lines=[]
+  for(const item of input.items){const p=data.products.find((x:Product)=>x.id===item.productId);if(!p)throw new Error('Produk tidak ditemukan.');if(item.quantity<=0||p.stockBase<item.quantity)throw new Error('Jumlah atau stok produk tidak mencukupi.');const price=item.unitPrice??p.sellPrice;const lineDiscount=Math.min(price*item.quantity,Math.max(0,Math.round(item.discount||0)));subtotal+=price*item.quantity;lines.push({p,item,price,lineDiscount,lineTotal:price*item.quantity-lineDiscount})}
+  const discount=Math.min(subtotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lines.reduce((s,l)=>s+l.lineDiscount,0)
+  if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
+  for(const line of lines)line.p.stockBase-=line.item.quantity
+  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),status:'completed'}
+  data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
+  return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
+}
+export async function dashboardSummary(): Promise<DashboardSummary> {
+  await initDatabase()
+  const today=new Date().toDateString()
+  if(!connection){const data=readBrowser();const sales=data.sales.filter((s:any)=>new Date(s.createdAt||s.date).toDateString()===today&&s.status!=='void');return {salesToday:sales.reduce((sum:number,s:any)=>sum+s.total,0),transactionsToday:sales.length,productCount:data.products.length,lowStockCount:data.products.filter((p:Product)=>p.stockBase<=p.lowStockThreshold).length}}
+  const sales=await connection.query("SELECT COALESCE(SUM(total),0) as total,COUNT(*) as count FROM sales WHERE date(created_at)=date('now','localtime') AND status='completed'")
+  const products=await connection.query('SELECT COUNT(*) as count, SUM(CASE WHEN stock_base<=low_stock_threshold THEN 1 ELSE 0 END) as low FROM products WHERE active=1')
+  return {salesToday:Number(sales.values?.[0]?.total||0),transactionsToday:Number(sales.values?.[0]?.count||0),productCount:Number(products.values?.[0]?.count||0),lowStockCount:Number(products.values?.[0]?.low||0)}
+}
+export async function listSales(): Promise<any[]> {
+  await initDatabase()
+  if(!connection)return readBrowser().sales
+  const result=await connection.query('SELECT * FROM sales ORDER BY created_at DESC')
+  return result.values??[]
+}
+export async function saveOpenBill(label:string, payload:unknown) {
+  await initDatabase();const stamp=now(),bill={id:id(),label,payload:JSON.stringify(payload),createdAt:stamp,updatedAt:stamp}
+  if(connection)await connection.run('INSERT INTO open_bills (id,label,payload,created_at,updated_at) VALUES (?,?,?,?,?)',[bill.id,bill.label,bill.payload,stamp,stamp])
+  else{const data=readBrowser();data.openBills??=[];data.openBills.push(bill);writeBrowser(data)}
+  return bill
+}
+export async function listOpenBills():Promise<any[]> {
+  await initDatabase()
+  if(!connection)return readBrowser().openBills??[]
+  const result=await connection.query('SELECT id,label,payload,created_at as createdAt,updated_at as updatedAt FROM open_bills ORDER BY updated_at DESC')
+  return result.values??[]
+}
+export async function saveCashEntry(type:'in'|'out',category:string,amount:number,note='') {
+  await initDatabase();if(!Number.isInteger(amount)||amount<=0)throw new Error('Nominal harus berupa bilangan positif.')
+  const entry={id:id(),type,category,amount,note,createdAt:now()}
+  if(connection)await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,category,amount,note,entry.createdAt])
+  else{const data=readBrowser();data.cashEntries.push(entry);writeBrowser(data)}
+  return entry
+}
+export async function listCashEntries():Promise<any[]> {
+  await initDatabase();if(!connection)return readBrowser().cashEntries
+  const result=await connection.query('SELECT * FROM cash_entries ORDER BY created_at DESC');return result.values??[]
+}
+export async function exportBackup():Promise<Blob> {
+  await initDatabase()
+  let data:any
+  if(connection){const tables=['categories','units','products','cashier_sessions','sales','sale_items','stock_movements','cash_entries','open_bills'];data={};for(const table of tables){const r=await connection.query(`SELECT * FROM ${table}`);data[table]=r.values??[]}}
+  else data=readBrowser()
+  const payload={format:'KasirinAjaBackup',version:1,createdAt:now(),data}
+  const raw=JSON.stringify(payload)
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(raw))
+  const checksum=Array.from(new Uint8Array(digest)).map(x=>x.toString(16).padStart(2,'0')).join('')
+  return new Blob([JSON.stringify({payload,checksum},null,2)],{type:'application/json'})
+}
+export async function closeDatabase(){if(connection){await connection.close();connection=null}ready=null}
