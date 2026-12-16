@@ -29,9 +29,9 @@ const schema = [
 
 function id() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` }
 function now() { return new Date().toISOString() }
-type BrowserData = { categories:any[]; units:any[]; products:any[]; sales:any[]; cashEntries:any[]; sessions:any[]; outbox:any[]; openBills:any[] }
+type BrowserData = { categories:any[]; units:any[]; products:any[]; sales:any[]; cashEntries:any[]; sessions:any[]; outbox:any[]; openBills:any[]; stockMovements:any[] }
 function readBrowser(): BrowserData {
-  const empty:BrowserData={categories:[],units:[],products:[],sales:[],cashEntries:[],sessions:[],outbox:[],openBills:[]}
+  const empty:BrowserData={categories:[],units:[],products:[],sales:[],cashEntries:[],sessions:[],outbox:[],openBills:[],stockMovements:[]}
   try {
     const parsed=JSON.parse(localStorage.getItem(browserKey)||'{}')
     return {
@@ -42,7 +42,8 @@ function readBrowser(): BrowserData {
       cashEntries:Array.isArray(parsed.cashEntries)?parsed.cashEntries:[],
       sessions:Array.isArray(parsed.sessions)?parsed.sessions:[],
       outbox:Array.isArray(parsed.outbox)?parsed.outbox:[],
-      openBills:Array.isArray(parsed.openBills)?parsed.openBills:[]
+      openBills:Array.isArray(parsed.openBills)?parsed.openBills:[],
+      stockMovements:Array.isArray(parsed.stockMovements)?parsed.stockMovements:[]
     }
   } catch { return empty }
 }
@@ -125,9 +126,17 @@ export async function adjustStock(productId:string,delta:number,note:string):Pro
   const next=calculateStockAfterAdjustment(Number(product.stockBase),delta)
   product.stockBase=next
   product.updatedAt=timestamp
+  data.stockMovements.push({id:id(),product_id:productId,sale_id:null,movement_type:'adjustment',quantity_delta:delta,note:reason,created_at:timestamp})
   data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:productId,operation:'upsert',payload:{productId,delta,stockAfter:next,note:reason,createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
   writeBrowser(data)
   return next
+}
+
+
+export async function listProductStockMovements(productId:string):Promise<any[]> {
+  await initDatabase()
+  if(connection){const result=await connection.query('SELECT id,product_id,sale_id,movement_type,quantity_delta,note,created_at FROM stock_movements WHERE product_id=? ORDER BY created_at DESC',[productId]);return result.values??[]}
+  return readBrowser().stockMovements.filter((row:any)=>row.product_id===productId).sort((a:any,b:any)=>String(b.created_at).localeCompare(String(a.created_at)))
 }
 
 export async function deleteProduct(productId: string) {
