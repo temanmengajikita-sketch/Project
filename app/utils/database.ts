@@ -81,8 +81,16 @@ export async function saveProduct(input: Partial<Product> & { name: string; sell
   const timestamp = now()
   const product: Product = { id: input.id || id(), sku: input.sku || null, barcode: input.barcode || null, name: input.name.trim(), categoryId: input.categoryId || null, unitId: input.unitId || 'unit-pcs', costPrice: Math.max(0, Math.round(input.costPrice || 0)), sellPrice: Math.max(0, Math.round(input.sellPrice)), stockBase: Math.max(0, Math.round(input.stockBase || 0)), lowStockThreshold: Math.max(0, Math.round(input.lowStockThreshold || 0)), active: input.active ?? true, createdAt: input.createdAt || timestamp, updatedAt: timestamp }
   if (!product.name || product.sellPrice <= 0) throw new Error('Nama dan harga jual wajib diisi dengan benar.')
-  if (connection) await connection.run('INSERT INTO products (id,sku,barcode,name,category_id,unit_id,cost_price,sell_price,stock_base,low_stock_threshold,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sku=excluded.sku,barcode=excluded.barcode,name=excluded.name,category_id=excluded.category_id,unit_id=excluded.unit_id,cost_price=excluded.cost_price,sell_price=excluded.sell_price,stock_base=excluded.stock_base,low_stock_threshold=excluded.low_stock_threshold,active=excluded.active,updated_at=excluded.updated_at', [product.id,product.sku,product.barcode,product.name,product.categoryId,product.unitId,product.costPrice,product.sellPrice,product.stockBase,product.lowStockThreshold,product.active ? 1 : 0,product.createdAt,product.updatedAt])
-  else { const data=readBrowser(); const index=data.products.findIndex((p:Product)=>p.id===product.id); if(index>=0)data.products[index]=product;else data.products.push(product);writeBrowser(data) }
+  const syncPayload={id:product.id,sku:product.sku,barcode:product.barcode,name:product.name,categoryId:product.categoryId,unitId:product.unitId,costPrice:product.costPrice,sellPrice:product.sellPrice,stockBase:product.stockBase,lowStockThreshold:product.lowStockThreshold,active:product.active,createdAt:product.createdAt,updatedAt:product.updatedAt}
+  if (connection) {
+    await connection.run('INSERT INTO products (id,sku,barcode,name,category_id,unit_id,cost_price,sell_price,stock_base,low_stock_threshold,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sku=excluded.sku,barcode=excluded.barcode,name=excluded.name,category_id=excluded.category_id,unit_id=excluded.unit_id,cost_price=excluded.cost_price,sell_price=excluded.sell_price,stock_base=excluded.stock_base,low_stock_threshold=excluded.low_stock_threshold,active=excluded.active,updated_at=excluded.updated_at', [product.id,product.sku,product.barcode,product.name,product.categoryId,product.unitId,product.costPrice,product.sellPrice,product.stockBase,product.lowStockThreshold,product.active ? 1 : 0,product.createdAt,product.updatedAt])
+    await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'product',product.id,'upsert',JSON.stringify(syncPayload),timestamp])
+  } else {
+    const data=readBrowser(); const index=data.products.findIndex((p:Product)=>p.id===product.id)
+    if(index>=0)data.products[index]=product;else data.products.push(product)
+    data.outbox.push({id:id(),entityType:'product',entityId:product.id,operation:'upsert',payload:syncPayload,createdAt:timestamp,attempts:0,status:'pending'})
+    writeBrowser(data)
+  }
   return product
 }
 export async function adjustStock(productId:string,delta:number,note:string):Promise<number> {
@@ -133,8 +141,15 @@ export async function saveCategory(name: string): Promise<Category> {
   await initDatabase()
   const category={id:id(),name:name.trim(),createdAt:now()}
   if(!category.name) throw new Error('Nama kategori wajib diisi.')
-  if(connection) await connection.run('INSERT INTO categories (id,name,created_at) VALUES (?,?,?)',[category.id,category.name,category.createdAt])
-  else {const data=readBrowser();if(data.categories.some((c:Category)=>c.name.toLowerCase()===category.name.toLowerCase()))throw new Error('Kategori sudah ada.');data.categories.push(category);writeBrowser(data)}
+  if(connection) {
+    await connection.run('INSERT INTO categories (id,name,created_at) VALUES (?,?,?)',[category.id,category.name,category.createdAt])
+    await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'category',category.id,'upsert',JSON.stringify(category),category.createdAt])
+  } else {
+    const data=readBrowser();if(data.categories.some((c:Category)=>c.name.toLowerCase()===category.name.toLowerCase()))throw new Error('Kategori sudah ada.')
+    data.categories.push(category)
+    data.outbox.push({id:id(),entityType:'category',entityId:category.id,operation:'upsert',payload:category,createdAt:category.createdAt,attempts:0,status:'pending'})
+    writeBrowser(data)
+  }
   return category
 }
 export async function listUnits(): Promise<Unit[]> {
