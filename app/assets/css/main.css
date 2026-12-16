@@ -24,3 +24,10 @@
 .session-box h4{margin:0 0 8px;font-size:13px;color:#263446}
 .session-box p{font-size:11px;color:#778394}
 @media(max-width:700px){.cash-form{grid-template-columns:1fr}.cash-form button{grid-column:auto}}
+
+.report-filter{display:flex;align-items:end;gap:10px;flex-wrap:wrap;margin:12px 0 18px}
+.report-filter label{display:grid;gap:6px;color:#637082;font-size:11px;flex:1;min-width:150px}
+.report-filter input{height:39px;border:1px solid #dfe5eb;border-radius:8px;padding:0 10px;background:#fff;color:#202938;font:inherit}
+.report-stats{margin-top:12px}
+.report-stats .stat-card strong{font-size:clamp(17px,2vw,25px)}
+@media(max-width:700px){.report-filter{display:grid;grid-template-columns:1fr}.report-filter label{min-width:0}}
