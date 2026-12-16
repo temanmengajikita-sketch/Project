@@ -26,6 +26,8 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Fondasi sesi kasir buka/tutup dan rekonsiliasi kas.
 - [ ] Pengujian sesi kasir pada perangkat Android.
 - [x] Layar produk/kategori/kasir terhubung ke repository.
+- [x] Edit kategori dengan validasi nama unik.
+- [x] Hapus kategori dengan pemindahan seluruh produk terkait ke kategori tujuan atau tanpa kategori; perubahan dicatat ke antrean sinkronisasi.
 - [ ] Uji alur transaksi end-to-end pada perangkat Android.
 - [x] Konfirmasi manual pembayaran QRIS sebelum transaksi dicatat (tanpa integrasi payment gateway).
 - [x] Input barcode/SKU manual untuk menambahkan produk ke keranjang.
