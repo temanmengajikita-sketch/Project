@@ -257,3 +257,22 @@ button:focus-visible,.primary-button:focus-visible,.secondary-button:focus-visib
 .dark-mode .void-audit{background:#3b2025;border-color:#71343b;color:#fecaca}
 .dark-mode .void-audit small{color:#f0aeb5}
 @media(max-width:700px){.transaction-list>div{align-items:flex-start;flex-direction:column}.transaction-list>div>span{width:100%;justify-content:flex-start}.transaction-list>div>span button{flex:1}.transaction-status-line{align-items:flex-start;flex-direction:column}.transaction-status-line span{text-align:left}}
+
+
+/* Category management */
+.category-management-list{display:grid;gap:8px;margin-top:14px}
+.category-management-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;border:1px solid #e5ece8;border-radius:12px;background:#fff}
+.category-management-row>div:first-child{display:grid;gap:3px;min-width:0}
+.category-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.category-actions button{margin:0}
+.category-editor{display:grid;gap:10px;margin-top:14px;padding:14px;border:1px solid #d5e7de;border-radius:12px;background:#f6fbf8}
+.category-editor>p{margin:0;color:#718078;font-size:13px;line-height:1.5}
+.category-editor label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.category-editor input,.category-editor select{width:100%;min-height:42px;padding:9px 11px;border:1px solid #d7e2dc;border-radius:9px;background:#fff;color:#17231f}
+.category-delete-editor{border-color:#efcaca;background:#fff8f8}
+.dark-mode .category-management-row{border-color:#374151;background:#1f2937}
+.dark-mode .category-editor{border-color:#285b49;background:#142b24}
+.dark-mode .category-editor>p{color:#aab5c5}
+.dark-mode .category-editor input,.dark-mode .category-editor select{border-color:#4b5563;background:#111827;color:#f9fafb}
+.dark-mode .category-delete-editor{border-color:#71343b;background:#302025}
+@media(max-width:520px){.category-management-row{align-items:flex-start;flex-direction:column}.category-actions{width:100%}.category-actions button{flex:1}}
