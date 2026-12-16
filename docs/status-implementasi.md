@@ -28,7 +28,10 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Input barcode/SKU manual untuk menambahkan produk ke keranjang.
 - [ ] Pemindaian barcode menggunakan kamera Android.
 - [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
-- [ ] Sinkronisasi Google Spreadsheet dengan konfigurasi, retry, idempotensi, dan kebijakan konflik.
+- [x] Fondasi konfigurasi URL/token, antrean lokal, retry counter, dan sinkronisasi manual untuk transaksi melalui kontrak Apps Script.
+- [ ] Deploy dan uji endpoint Google Apps Script milik toko.
+- [ ] Perluas antrean ke produk, kategori, stok manual, arus kas, dan sesi kasir.
+- [ ] Kebijakan konflik dan sinkronisasi dua arah.
 - [x] Preferensi tema gelap/terang tersimpan secara lokal.
 - [x] Profil toko (nama, telepon, alamat) tersimpan secara lokal.
 - [ ] Bahasa Indonesia/Inggris untuk seluruh antarmuka.
