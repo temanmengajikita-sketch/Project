@@ -236,7 +236,7 @@ export async function voidSale(saleId:string,reason:string) {
         await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),item.product_id,saleId,'void',item.quantity,reason,now()])
       }
       await connection.run("UPDATE sales SET status='void',reversed_at=? WHERE id=? AND status<>'void'",[now(),saleId])
-      if(sale.payment_method==='cash'){await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId]);if(sale.cashier_session_id)await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash-?) WHERE id=?",[sale.total,sale.cashier_session_id])}
+      if(sale.payment_method==='cash'){await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId]);if(sale.cashier_session_id)await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(opening_cash,expected_cash-?) WHERE id=?",[sale.total,sale.cashier_session_id])}
       await connection.commitTransaction()
     } catch(error) {await connection.rollbackTransaction();throw error}
   } else {
