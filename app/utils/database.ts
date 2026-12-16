@@ -142,7 +142,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
   const lineDiscountTotal=lines.reduce((s,l)=>s+l.lineDiscount,0);const discount=Math.min(subtotal-lineDiscountTotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lineDiscountTotal
   if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
   for(const line of lines)line.p.stockBase-=line.item.quantity
-  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
+  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),cashierSessionId:input.cashierSessionId||null,itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
   if(input.paymentMethod==='cash'){const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
   return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
 }
@@ -256,7 +256,7 @@ export async function voidSale(saleId:string,reason:string) {
     if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product)product.stockBase+=line.quantity}}
     sale.status='void';sale.voidReason=reason;sale.reversedAt=now()
     if(sale.paymentMethod==='cash'||sale.payment_method==='cash')data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
-    const session=data.sessions.find((s:any)=>s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)-sale.total)
+    const session=data.sessions.find((s:any)=>s.id===sale.cashierSessionId&&s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)-sale.total)
     writeBrowser(data)
   }
   return true
@@ -313,7 +313,7 @@ export async function importBackup(file:File):Promise<void> {
   } else {
     const required=['categories','units','products','sales','cashEntries','sessions']
     for(const key of required) if(source[key]!==undefined&&!Array.isArray(source[key])) throw new Error('Struktur backup tidak valid: '+key)
-    const normalized={categories:source.categories??[],units:source.units??[],products:source.products??[],sales:source.sales??[],cashEntries:source.cashEntries??[],sessions:source.sessions??[],outbox:source.outbox??[],openBills:source.openBills??[]}
+    const normalized={categories:source.categories??[],units:source.units??[],products:source.products??[],sales:source.sales??[],cashEntries:source.cashEntries??source.cash_entries??[],sessions:source.sessions??source.cashier_sessions??[],outbox:source.outbox??source.sync_outbox??[],openBills:source.openBills??source.open_bills??[]}
     writeBrowser(normalized)
   }
 }
