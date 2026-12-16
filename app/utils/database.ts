@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Category, DashboardSummary, Product, SaleInput, SaleResult, Unit } from '~/types/database'
-import { calculateStockAfterAdjustment, validateStockAdjustment, previewStockAdjustment } from './stock'
+import { calculateStockAfterAdjustment, validateStockAdjustment, previewStockAdjustment, createSaleStockMovement, assertSaleCanBeVoided, normalizeStockMovements } from './stock'
 
 const DB_NAME = 'kasirinaja'
 const sqlite = new SQLiteConnection(CapacitorSQLite)
@@ -288,11 +288,12 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
     } catch(error) { await connection.rollbackTransaction(); throw error }
   }
   const data=readBrowser();let subtotal=0;const lines=[]
+  const saleId=id(), createdAt=now()
   for(const item of input.items){const p=data.products.find((x:Product)=>x.id===item.productId&&x.active!==false);if(!p)throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.');if(!Number.isInteger(item.quantity)||item.quantity<=0||p.stockBase<item.quantity)throw new Error('Jumlah atau stok produk tidak mencukupi.');const price=item.unitPrice??p.sellPrice;const lineDiscount=Math.min(price*item.quantity,Math.max(0,Math.round(item.discount||0)));subtotal+=price*item.quantity;lines.push({p,item,price,costPrice:Number(p.costPrice||0),lineDiscount,lineTotal:price*item.quantity-lineDiscount})}
   const lineDiscountTotal=lines.reduce((s,l)=>s+l.lineDiscount,0);const discount=Math.min(subtotal-lineDiscountTotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lineDiscountTotal
   if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
-  for(const line of lines){line.p.stockBase-=line.item.quantity;data.stockMovements.push({id:id(),product_id:line.p.id,sale_id:null,movement_type:'sale',quantity_delta:-line.item.quantity,note:'Penjualan',created_at:now()})}
-  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),cashierSessionId:input.cashierSessionId||null,itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
+  for(const line of lines){line.p.stockBase-=line.item.quantity;data.stockMovements.push(createSaleStockMovement(id(),line.p.id,saleId,line.item.quantity,createdAt))}
+  const sale={id:saleId,date:createdAt,createdAt,subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),cashierSessionId:input.cashierSessionId||null,itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
   if(input.paymentMethod==='cash'&&input.cashierSessionId){const session=data.sessions.find((s:any)=>s.id===input.cashierSessionId&&s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,operation:'upsert',payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
   return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
 }
@@ -405,7 +406,7 @@ export async function voidSale(saleId:string,reason:string) {
       const saleResult=await connection.query("SELECT id,total,payment_method,status,cashier_session_id FROM sales WHERE id=?",[saleId])
       const sale=saleResult.values?.[0] as any
       if(!sale)throw new Error('Transaksi tidak ditemukan.')
-      if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
+      assertSaleCanBeVoided(sale.status)
       const itemResult=await connection.query('SELECT product_id,quantity,product_name FROM sale_items WHERE sale_id=?',[saleId])
       for(const item of itemResult.values??[]) {
         if(!item.product_id)continue
@@ -480,7 +481,7 @@ export async function importBackup(file:File):Promise<void> {
       await connection.commitTransaction()
     } catch(error) { await connection.rollbackTransaction(); throw error }
   } else {
-    const aliases:Record<string,string[]>={categories:['categories'],units:['units'],products:['products'],sales:['sales'],cashEntries:['cashEntries','cash_entries'],sessions:['sessions','cashier_sessions'],outbox:['outbox','sync_outbox'],openBills:['openBills','open_bills'],saleItems:['saleItems','sale_items']}
+    const aliases:Record<string,string[]>={categories:['categories'],units:['units'],products:['products'],sales:['sales'],cashEntries:['cashEntries','cash_entries'],sessions:['sessions','cashier_sessions'],outbox:['outbox','sync_outbox'],openBills:['openBills','open_bills'],saleItems:['saleItems','sale_items'],stockMovements:['stockMovements','stock_movements']}
     for(const [target,keys] of Object.entries(aliases)){const key=keys.find(candidate=>source[candidate]!==undefined);if(key&&!Array.isArray(source[key]))throw new Error('Struktur backup tidak valid: '+key)}
     const pick=(row:any,...keys:string[])=>{for(const key of keys)if(row[key]!==undefined)return row[key];return null}
     const products=(source.products??[]).map((row:any)=>({...row,categoryId:pick(row,'categoryId','category_id'),unitId:pick(row,'unitId','unit_id'),costPrice:Number(pick(row,'costPrice','cost_price')??0),sellPrice:Number(pick(row,'sellPrice','sell_price')??0),stockBase:Number(pick(row,'stockBase','stock_base')??0),lowStockThreshold:Number(pick(row,'lowStockThreshold','low_stock_threshold')??0),createdAt:pick(row,'createdAt','created_at'),updatedAt:pick(row,'updatedAt','updated_at'),active:pick(row,'active')!==0&&pick(row,'active')!==false}))
@@ -492,7 +493,8 @@ export async function importBackup(file:File):Promise<void> {
     const categories=(source.categories??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at')}))
     const units=(source.units??[]).map((row:any)=>({...row,baseFactor:Number(pick(row,'baseFactor','base_factor')??1)}))
     const openBills=(source.openBills??source.open_bills??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at'),updatedAt:pick(row,'updatedAt','updated_at'),payload:row.payload}))
-    const stockMovements=(source.stockMovements??source.stock_movements??[]).map((row:any)=>({...row,product_id:pick(row,'product_id','productId'),sale_id:pick(row,'sale_id','saleId'),movement_type:pick(row,'movement_type','movementType'),quantity_delta:Number(pick(row,'quantity_delta','quantityDelta')??0),created_at:pick(row,'created_at','createdAt')}))
+    const stockMovements=normalizeStockMovements(source.stockMovements??source.stock_movements??[])
+    if(!Array.isArray(stockMovements)) throw new Error('Struktur backup tidak valid: stockMovements')
     const normalized={categories,units,products,sales,cashEntries,sessions,outbox,openBills,stockMovements}
     writeBrowser(normalized)
   }

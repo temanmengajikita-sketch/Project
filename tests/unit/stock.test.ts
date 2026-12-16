@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { calculateStockAfterAdjustment, previewStockAdjustment, validateStockAdjustment } from '../../app/utils/stock'
+import { calculateStockAfterAdjustment, previewStockAdjustment, validateStockAdjustment, createSaleStockMovement, assertSaleCanBeVoided, normalizeStockMovements } from '../../app/utils/stock'
 
 describe('penyesuaian stok', () => {
   it('menambahkan stok dengan bilangan bulat positif', () => {
@@ -49,5 +49,36 @@ describe('form stok masuk dan keluar', () => {
   })
   it('merapikan spasi catatan', () => {
     expect(validateStockAdjustment(2, '  Restock  ')).toBe('Restock')
+  })
+})
+
+describe('pergerakan stok penjualan dan pembatalan', () => {
+  it('menghubungkan pergerakan stok dengan ID transaksi yang sebenarnya', () => {
+    expect(createSaleStockMovement('move-1','product-1','sale-123',2,'2026-12-16T10:00:00.000Z')).toEqual({
+      id:'move-1',product_id:'product-1',sale_id:'sale-123',movement_type:'sale',quantity_delta:-2,note:'Penjualan',created_at:'2026-12-16T10:00:00.000Z'
+    })
+  })
+  it('menolak pembatalan kedua agar stok tidak dipulihkan dua kali', () => {
+    expect(() => assertSaleCanBeVoided('void')).toThrow('Transaksi ini sudah dibatalkan.')
+    expect(() => assertSaleCanBeVoided('completed')).not.toThrow()
+  })
+  it('memvalidasi data pergerakan stok penjualan', () => {
+    expect(() => createSaleStockMovement('m','p','s',0,'now')).toThrow()
+    expect(() => createSaleStockMovement('m','p','s',1.5,'now')).toThrow()
+  })
+})
+
+describe('backup dan restore pergerakan stok', () => {
+  it('memulihkan field snake_case dan camelCase ke bentuk browser', () => {
+    expect(normalizeStockMovements([
+      {id:'m1',productId:'p1',saleId:'s1',movementType:'sale',quantityDelta:-2,createdAt:'2026-12-16'},
+      {id:'m2',product_id:'p2',sale_id:null,movement_type:'adjustment',quantity_delta:3,created_at:'2026-12-15'}
+    ])).toEqual([
+      {id:'m1',productId:'p1',saleId:'s1',movementType:'sale',quantityDelta:-2,createdAt:'2026-12-16',product_id:'p1',sale_id:'s1',movement_type:'sale',quantity_delta:-2,created_at:'2026-12-16'},
+      {id:'m2',product_id:'p2',sale_id:null,movement_type:'adjustment',quantity_delta:3,created_at:'2026-12-15'}
+    ])
+  })
+  it('menolak struktur backup stockMovements yang bukan array', () => {
+    expect(() => normalizeStockMovements({} as any)).toThrow('Struktur backup tidak valid: stockMovements')
   })
 })
