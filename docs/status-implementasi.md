@@ -34,7 +34,7 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Kebijakan konflik dan sinkronisasi dua arah.
 - [x] Preferensi tema gelap/terang tersimpan secara lokal.
 - [x] Profil toko (nama, telepon, alamat) tersimpan secara lokal.
-- [ ] Bahasa Indonesia/Inggris untuk seluruh antarmuka.
+- [x] Antarmuka menggunakan Bahasa Indonesia; tidak menyediakan pilihan bahasa Inggris.
 - [ ] Pengumuman dari spreadsheet.
 - [x] Ekspor laporan penjualan ke CSV.
 - [x] Simpan dan muat kembali tagihan tertunda.
