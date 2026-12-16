@@ -5,3 +5,12 @@ export function calculateStockAfterAdjustment(currentStock:number,delta:number):
   if(next<0) throw new Error('Stok tidak boleh menjadi negatif.')
   return next
 }
+
+export function validateStockAdjustment(delta:number,note:string):string {
+  if(!Number.isInteger(delta)||delta===0) throw new Error('Jumlah perubahan harus bilangan bulat selain nol.')
+  if(!note.trim()) throw new Error('Alasan penyesuaian stok wajib diisi.')
+  return note.trim()
+}
+export function previewStockAdjustment(currentStock:number,delta:number):{before:number;after:number} {
+  return {before:currentStock,after:calculateStockAfterAdjustment(currentStock,delta)}
+}

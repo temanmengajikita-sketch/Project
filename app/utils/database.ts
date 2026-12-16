@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core'
 import { CapacitorSQLite, SQLiteConnection, type SQLiteDBConnection } from '@capacitor-community/sqlite'
 import type { Category, DashboardSummary, Product, SaleInput, SaleResult, Unit } from '~/types/database'
-import { calculateStockAfterAdjustment } from './stock'
+import { calculateStockAfterAdjustment, validateStockAdjustment, previewStockAdjustment } from './stock'
 
 const DB_NAME = 'kasirinaja'
 const sqlite = new SQLiteConnection(CapacitorSQLite)
@@ -100,36 +100,34 @@ export async function saveProduct(input: Partial<Product> & { name: string; sell
   }
   return product
 }
-export async function adjustStock(productId:string,delta:number,note:string):Promise<number> {
+export async function adjustStock(productId:string,delta:number,note:string):Promise<{before:number;after:number}> {
   await initDatabase()
-  if(!Number.isInteger(delta)||delta===0) throw new Error('Perubahan stok harus berupa bilangan bulat selain nol.')
-  const reason=note.trim()
-  if(!reason) throw new Error('Alasan penyesuaian stok wajib diisi.')
+  const reason=validateStockAdjustment(delta,note)
   const timestamp=now()
   if(connection) {
     await connection.beginTransaction()
     try {
       const found=await connection.query('SELECT stock_base FROM products WHERE id=? AND active=1',[productId])
       if(!found.values?.length) throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.')
-      const next=calculateStockAfterAdjustment(Number(found.values[0].stock_base),delta)
+      const {before,after:next}=previewStockAdjustment(Number(found.values[0].stock_base),delta)
       await connection.run('UPDATE products SET stock_base=?,updated_at=? WHERE id=?',[next,timestamp,productId])
       await connection.run('INSERT INTO stock_movements (id,product_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?)',[id(),productId,'adjustment',delta,reason,timestamp])
       const payload={productId,delta,stockAfter:next,note:reason,createdAt:timestamp}
       await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'stock_adjustment',productId,'upsert',JSON.stringify(payload),timestamp])
       await connection.commitTransaction()
-      return next
+      return {before,after:next}
     } catch(error) { await connection.rollbackTransaction(); throw error }
   }
   const data=readBrowser()
   const product=data.products.find((item:Product)=>item.id===productId&&item.active!==false)
   if(!product) throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.')
-  const next=calculateStockAfterAdjustment(Number(product.stockBase),delta)
+  const {before,after:next}=previewStockAdjustment(Number(product.stockBase),delta)
   product.stockBase=next
   product.updatedAt=timestamp
   data.stockMovements.push({id:id(),product_id:productId,sale_id:null,movement_type:'adjustment',quantity_delta:delta,note:reason,created_at:timestamp})
   data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:productId,operation:'upsert',payload:{productId,delta,stockAfter:next,note:reason,createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
   writeBrowser(data)
-  return next
+  return {before,after:next}
 }
 
 

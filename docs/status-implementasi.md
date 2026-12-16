@@ -61,3 +61,5 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 
 ## Prinsip
 SQLite merupakan sumber data utama di Android. Browser menggunakan penyimpanan fallback hanya untuk pengembangan. Jangan menerbitkan rilis produksi sebelum daftar pengujian dan fitur kritis selesai.
+
+- [x] Form stok masuk/keluar tanpa prompt, pratinjau stok sebelum/sesudah, validasi jumlah dan alasan, serta unit test.
