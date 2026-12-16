@@ -11,12 +11,18 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Checkout dengan validasi stok dan transaksi database atomik.
 - [x] Ringkasan dashboard, riwayat penjualan, open bills, arus kas.
 - [x] Ekspor cadangan JSON dengan checksum SHA-256.
+- [x] Layar laporan omzet dan laba kotor untuk transaksi yang memiliki snapshot harga modal.
+- [x] Snapshot harga modal pada detail transaksi baru.
+- [x] Migrasi kolom harga modal untuk database yang sudah pernah dibuat.
 
 ## Belum selesai dan tidak boleh dianggap tersedia
-- [ ] Impor/pemulihan backup ZIP dengan validasi checksum.
-- [ ] Pembatalan transaksi dan pembalikan stok satu kali.
-- [ ] Sesi kasir lengkap (buka/tutup dan rekonsiliasi).
-- [ ] Layar produk/kategori/kasir terhubung penuh ke repository SQLite.
+- [ ] Impor/pemulihan backup ZIP/JSON dengan validasi checksum.
+- [x] Pembatalan transaksi dengan alasan, pembalikan stok, dan pencatatan kas keluar.
+- [ ] Pengujian pembatalan transaksi pada perangkat Android.
+- [x] Fondasi sesi kasir buka/tutup dan rekonsiliasi kas.
+- [ ] Pengujian sesi kasir pada perangkat Android.
+- [x] Layar produk/kategori/kasir terhubung ke repository.
+- [ ] Uji alur transaksi end-to-end pada perangkat Android.
 - [ ] Pembayaran QRIS dengan konfirmasi manual.
 - [ ] Integrasi kamera/barcode Android.
 - [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
@@ -24,6 +30,11 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Tema gelap/terang dan bahasa Indonesia/Inggris.
 - [ ] Pengumuman dari spreadsheet.
 - [ ] Pengujian unit, integrasi, dan perangkat Android.
+
+## Catatan laporan
+- Laba kotor dihitung dari omzet dikurangi harga modal yang disimpan saat transaksi.
+- Transaksi sebelum snapshot harga modal ditambahkan tidak memiliki data modal historis yang dapat dipercaya; aplikasi menandainya sebagai unit tanpa data modal.
+- Laporan belum memasukkan biaya operasional, pajak, atau penyesuaian stok.
 
 ## Prinsip
 SQLite merupakan sumber data utama di Android. Browser menggunakan penyimpanan fallback hanya untuk pengembangan. Jangan menerbitkan rilis produksi sebelum daftar pengujian dan fitur kritis selesai.
