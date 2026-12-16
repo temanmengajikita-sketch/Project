@@ -181,7 +181,7 @@ export async function saveCashEntry(type:'in'|'out',category:string,amount:numbe
   await initDatabase();if(!Number.isInteger(amount)||amount<=0)throw new Error('Nominal harus berupa bilangan positif.')
   const entry={id:id(),type,category:category.trim(),amount,note,createdAt:now()}
   if(!entry.category)throw new Error('Kategori arus kas wajib diisi.')
-  if(connection){await connection.beginTransaction();try{await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,entry.category,amount,note,entry.createdAt]);await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(opening_cash,expected_cash+?) WHERE status='open'",[type==='in'?amount:-amount]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
+  if(connection){await connection.beginTransaction();try{await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,entry.category,amount,note,entry.createdAt]);await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash+?) WHERE status='open'",[type==='in'?amount:-amount]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
   else{const data=readBrowser();data.cashEntries.push(entry);const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)+(type==='in'?amount:-amount));writeBrowser(data)}
   return entry
 }
@@ -246,7 +246,8 @@ export async function voidSale(saleId:string,reason:string) {
         await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),item.product_id,saleId,'void',item.quantity,reason,now()])
       }
       await connection.run("UPDATE sales SET status='void',reversed_at=? WHERE id=? AND status<>'void'",[now(),saleId])
-      if(sale.payment_method==='cash'){await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId]);if(sale.cashier_session_id)await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(opening_cash,expected_cash-?) WHERE id=?",[sale.total,sale.cashier_session_id])}
+      if(sale.payment_method==='cash'){await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId]);if(sale.cashier_session_id)await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash-?) WHERE id=?",[sale.total,sale.cashier_session_id])}
+      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'sale',saleId,'upsert',JSON.stringify({id:saleId,status:'void',reason,reversedAt:now()}),now()])
       await connection.commitTransaction()
     } catch(error) {await connection.rollbackTransaction();throw error}
   } else {
@@ -256,7 +257,8 @@ export async function voidSale(saleId:string,reason:string) {
     if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product)product.stockBase+=line.quantity}}
     sale.status='void';sale.voidReason=reason;sale.reversedAt=now()
     if(sale.paymentMethod==='cash'||sale.payment_method==='cash')data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
-    const session=data.sessions.find((s:any)=>s.id===sale.cashierSessionId&&s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)-sale.total)
+    const session=data.sessions.find((s:any)=>s.id===sale.cashierSessionId&&s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(0,(session.expectedCash||0)-sale.total)
+    data.outbox.push({id:id(),entityType:'sale',entityId:saleId,operation:'upsert',payload:{id:saleId,status:'void',reason},status:'pending',createdAt:now()})
     writeBrowser(data)
   }
   return true
