@@ -20,7 +20,8 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 ## Belum selesai dan tidak boleh dianggap tersedia
 - [x] Impor/pemulihan backup JSON dengan validasi SHA-256 dan transaksi database.
 - [ ] Format ZIP dan pengujian pemulihan pada perangkat Android.
-- [x] Pembatalan transaksi dengan alasan, pembalikan stok, dan pencatatan kas keluar.
+- [x] Pembatalan transaksi dengan alasan dan waktu audit tersimpan pada transaksi, pembalikan stok satu kali dalam transaksi database, serta pencatatan kas keluar untuk pembayaran tunai.
+- [x] Layar detail transaksi dengan snapshot item, harga, subtotal, diskon, pembayaran, dan catatan audit pembatalan.
 - [ ] Pengujian pembatalan transaksi pada perangkat Android.
 - [x] Fondasi sesi kasir buka/tutup dan rekonsiliasi kas.
 - [ ] Pengujian sesi kasir pada perangkat Android.
