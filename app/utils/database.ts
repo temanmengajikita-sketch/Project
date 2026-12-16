@@ -315,7 +315,7 @@ export async function importBackup(file:File):Promise<void> {
     try {
       for(const name of [...tableNames].reverse()) await connection.run('DELETE FROM '+name)
       for(const name of tableNames) {
-        for(const row of tables[name]) {
+        for(const row of (tables[name] ?? [])) {
           if(!row||typeof row!=='object'||Array.isArray(row)) throw new Error('Baris backup tidak valid: '+name)
           const keys=Object.keys(row)
           if(!keys.length||keys.some(key=>!/^[a-z_]+$/.test(key))) throw new Error('Kolom backup tidak valid: '+name)
