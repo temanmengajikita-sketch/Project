@@ -8,6 +8,7 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Inisialisasi database native melalui Capacitor SQLite.
 - [x] Penyimpanan fallback browser untuk pengembangan.
 - [x] Repository produk, kategori, satuan.
+- [x] Penyesuaian stok manual dengan validasi stok minimum nol, riwayat pergerakan, dan antrean sinkronisasi.
 - [x] Checkout dengan validasi stok dan transaksi database atomik.
 - [x] Ringkasan dashboard, riwayat penjualan, open bills, arus kas.
 - [x] Ekspor cadangan JSON dengan checksum SHA-256.
@@ -31,7 +32,8 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
 - [x] Fondasi konfigurasi URL/token, antrean lokal, retry counter, dan sinkronisasi manual untuk transaksi melalui kontrak Apps Script.
 - [ ] Deploy dan uji endpoint Google Apps Script milik toko.
-- [ ] Perluas antrean ke produk, kategori, stok manual, arus kas, dan sesi kasir.
+- [x] Antrean sinkronisasi untuk produk, kategori baru, dan penyesuaian stok manual.
+- [ ] Antrean sinkronisasi untuk arus kas dan sesi kasir.
 - [ ] Kebijakan konflik dan sinkronisasi dua arah.
 - [x] Preferensi tema gelap/terang tersimpan secara lokal.
 - [x] Profil toko (nama, telepon, alamat) tersimpan secara lokal.
@@ -39,7 +41,8 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Pengumuman dari spreadsheet.
 - [x] Ekspor laporan penjualan ke CSV.
 - [x] Simpan dan muat kembali tagihan tertunda.
-- [ ] Pengujian unit, integrasi, dan perangkat Android (belum mencakup seluruh alur dan perangkat fisik).
+- [x] Pengujian unit untuk aturan penyesuaian stok.
+- [ ] Pengujian unit, integrasi, dan perangkat Android untuk seluruh alur (belum mencakup seluruh alur dan perangkat fisik).
 - [ ] Sinkronisasi Google Spreadsheet, kamera barcode, dan printer thermal.
 
 ## Catatan laporan
