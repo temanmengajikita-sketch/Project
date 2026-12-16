@@ -17,7 +17,7 @@ const schema = [
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode) WHERE barcode IS NOT NULL AND barcode <> ''`,
   `CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)`,
   `CREATE TABLE IF NOT EXISTS cashier_sessions (id TEXT PRIMARY KEY, opened_at TEXT NOT NULL, closed_at TEXT, opening_cash INTEGER NOT NULL DEFAULT 0, expected_cash INTEGER NOT NULL DEFAULT 0, counted_cash INTEGER, difference INTEGER, status TEXT NOT NULL CHECK(status IN ('open','closed')))`,
-  `CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, payment_method TEXT NOT NULL, amount_paid INTEGER NOT NULL, change_amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'completed', cashier_session_id TEXT REFERENCES cashier_sessions(id), reversed_at TEXT)`,
+  `CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, payment_method TEXT NOT NULL, amount_paid INTEGER NOT NULL, change_amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'completed', cashier_session_id TEXT REFERENCES cashier_sessions(id), reversed_at TEXT, void_reason TEXT)`,
   `CREATE TABLE IF NOT EXISTS sale_items (id TEXT PRIMARY KEY, sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE, product_id TEXT REFERENCES products(id), product_name TEXT NOT NULL, sku_snapshot TEXT, quantity INTEGER NOT NULL CHECK(quantity > 0), unit_price INTEGER NOT NULL, cost_price INTEGER NOT NULL DEFAULT 0, cost_snapshot_known INTEGER NOT NULL DEFAULT 0, discount INTEGER NOT NULL DEFAULT 0, line_total INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS stock_movements (id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), sale_id TEXT REFERENCES sales(id), movement_type TEXT NOT NULL, quantity_delta INTEGER NOT NULL, note TEXT, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS cash_entries (id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK(type IN ('in','out')), category TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), note TEXT, created_at TEXT NOT NULL, sale_id TEXT REFERENCES sales(id))`,
@@ -61,6 +61,9 @@ export async function initDatabase() {
     connection = consistency.result && exists.result ? await sqlite.retrieveConnection(DB_NAME, false) : await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false)
     await connection.open()
     for (const statement of schema) await connection.execute(statement)
+    const salesColumns=await connection.query('PRAGMA table_info(sales)')
+    const salesColumnNames=(salesColumns.values??[]).map((column:any)=>column.name)
+    if(!salesColumnNames.includes('void_reason')) await connection.execute('ALTER TABLE sales ADD COLUMN void_reason TEXT')
     const itemColumns=await connection.query('PRAGMA table_info(sale_items)')
     const columnNames=(itemColumns.values??[]).map((column:any)=>column.name)
     if(!columnNames.includes('cost_price')) await connection.execute('ALTER TABLE sale_items ADD COLUMN cost_price INTEGER NOT NULL DEFAULT 0')
@@ -234,7 +237,7 @@ export async function listSales(): Promise<any[]> {
 export async function getSaleReceipt(saleId:string):Promise<any|null> {
   await initDatabase()
   if(connection) {
-    const result=await connection.query('SELECT id,created_at as createdAt,subtotal,discount,total,payment_method as paymentMethod,amount_paid as amountPaid,change_amount as changeAmount,status FROM sales WHERE id=?',[saleId])
+    const result=await connection.query('SELECT id,created_at as createdAt,subtotal,discount,total,payment_method as paymentMethod,amount_paid as amountPaid,change_amount as changeAmount,status,reversed_at as reversedAt,void_reason as voidReason FROM sales WHERE id=?',[saleId])
     if(!result.values?.length)return null
     const items=await connection.query('SELECT product_name as name,sku_snapshot as sku,quantity,unit_price as unitPrice,line_total as lineTotal FROM sale_items WHERE sale_id=? ORDER BY rowid',[saleId])
     return {...result.values[0],items:items.values??[]}
@@ -333,7 +336,7 @@ export async function voidSale(saleId:string,reason:string) {
         await connection.run('UPDATE products SET stock_base=stock_base+?,updated_at=? WHERE id=?',[item.quantity,now(),item.product_id])
         await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),item.product_id,saleId,'void',item.quantity,reason,now()])
       }
-      await connection.run("UPDATE sales SET status='void',reversed_at=? WHERE id=? AND status<>'void'",[now(),saleId])
+      await connection.run("UPDATE sales SET status='void',reversed_at=?,void_reason=? WHERE id=? AND status<>'void'",[now(),reason.trim(),saleId])
       if(sale.payment_method==='cash'){await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId]);if(sale.cashier_session_id)await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash-?) WHERE id=?",[sale.total,sale.cashier_session_id])}
       await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'sale',saleId,'upsert',JSON.stringify({id:saleId,status:'void',reason,reversedAt:now()}),now()])
       await connection.commitTransaction()
@@ -343,7 +346,7 @@ export async function voidSale(saleId:string,reason:string) {
     if(!sale)throw new Error('Transaksi tidak ditemukan.')
     if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
     if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product)product.stockBase+=line.quantity}}
-    sale.status='void';sale.voidReason=reason;sale.reversedAt=now()
+    sale.status='void';sale.voidReason=reason.trim();sale.reversedAt=now()
     if(sale.paymentMethod==='cash'||sale.payment_method==='cash')data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
     const session=data.sessions.find((s:any)=>s.id===sale.cashierSessionId&&s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(0,(session.expectedCash||0)-sale.total)
     data.outbox.push({id:id(),entityType:'sale',entityId:saleId,operation:'upsert',payload:{id:saleId,status:'void',reason},status:'pending',createdAt:now()})
