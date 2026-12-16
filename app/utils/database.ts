@@ -255,7 +255,7 @@ export async function voidSale(saleId:string,reason:string) {
     if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
     if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product)product.stockBase+=line.quantity}}
     sale.status='void';sale.voidReason=reason;sale.reversedAt=now()
-    data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
+    if(sale.paymentMethod==='cash'||sale.payment_method==='cash')data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
     const session=data.sessions.find((s:any)=>s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)-sale.total)
     writeBrowser(data)
   }
@@ -269,7 +269,7 @@ export async function getSalesReport(fromDate:string,toDate:string):Promise<any>
     const data=readBrowser()
     const rows=data.sales.filter((sale:any)=>sale.status!=='void'&&String(sale.createdAt||sale.date||'').slice(0,10)>=fromDate&&String(sale.createdAt||sale.date||'').slice(0,10)<=toDate)
     let sales=0,knownCost=0,unknownItems=0,transactions=0
-    for(const sale of rows){sales+=Number(sale.total||0);transactions++;for(const line of sale.itemsDetail||[]){if(typeof line.costPrice==='number'){knownCost+=line.costPrice*line.quantity}else unknownItems+=line.quantity}}
+    for(const sale of rows){sales+=Number(sale.total||0);transactions++;if(!Array.isArray(sale.itemsDetail)){unknownItems+=Number(sale.items||1);continue}for(const line of sale.itemsDetail){if(typeof line.costPrice==='number'){knownCost+=line.costPrice*line.quantity}else unknownItems+=Number(line.quantity||1)}}
     return {sales,knownCost,profit:sales-knownCost,transactions,unknownItems,fromDate,toDate}
   }
   const result=await connection.query("SELECT (SELECT COALESCE(SUM(total),0) FROM sales WHERE status='completed' AND date(created_at) BETWEEN date(?) AND date(?)) AS sales,(SELECT COUNT(*) FROM sales WHERE status='completed' AND date(created_at) BETWEEN date(?) AND date(?)) AS transactions,(SELECT COALESCE(SUM(si.cost_price*si.quantity),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='completed' AND si.cost_snapshot_known=1 AND date(s.created_at) BETWEEN date(?) AND date(?)) AS known_cost,(SELECT COALESCE(SUM(si.quantity),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='completed' AND si.cost_snapshot_known=0 AND date(s.created_at) BETWEEN date(?) AND date(?)) AS unknown_items",[fromDate,toDate,fromDate,toDate,fromDate,toDate,fromDate,toDate])
