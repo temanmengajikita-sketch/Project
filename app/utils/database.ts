@@ -95,7 +95,7 @@ export async function saveProduct(input: Partial<Product> & { name: string; sell
     const data=readBrowser(); const index=data.products.findIndex((p:Product)=>p.id===product.id)
     if(index>=0)data.products[index]=product;else data.products.push(product)
     data.outbox.push({id:id(),entityType:'product',entityId:product.id,operation:'upsert',payload:syncPayload,createdAt:timestamp,attempts:0,status:'pending'})
-    if(!input.id&&product.stockBase>0)data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:product.id,operation:'upsert',payload:{productId:product.id,delta:product.stockBase,stockAfter:product.stockBase,note:'Stok awal produk',createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
+    if(!input.id&&product.stockBase>0){data.stockMovements.push({id:id(),product_id:product.id,sale_id:null,movement_type:'initial',quantity_delta:product.stockBase,note:'Stok awal produk',created_at:timestamp});data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:product.id,operation:'upsert',payload:{productId:product.id,delta:product.stockBase,stockAfter:product.stockBase,note:'Stok awal produk',createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})}
     writeBrowser(data)
   }
   return product
@@ -293,7 +293,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
   for(const item of input.items){const p=data.products.find((x:Product)=>x.id===item.productId&&x.active!==false);if(!p)throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.');if(!Number.isInteger(item.quantity)||item.quantity<=0||p.stockBase<item.quantity)throw new Error('Jumlah atau stok produk tidak mencukupi.');const price=item.unitPrice??p.sellPrice;const lineDiscount=Math.min(price*item.quantity,Math.max(0,Math.round(item.discount||0)));subtotal+=price*item.quantity;lines.push({p,item,price,costPrice:Number(p.costPrice||0),lineDiscount,lineTotal:price*item.quantity-lineDiscount})}
   const lineDiscountTotal=lines.reduce((s,l)=>s+l.lineDiscount,0);const discount=Math.min(subtotal-lineDiscountTotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lineDiscountTotal
   if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
-  for(const line of lines)line.p.stockBase-=line.item.quantity
+  for(const line of lines){line.p.stockBase-=line.item.quantity;data.stockMovements.push({id:id(),product_id:line.p.id,sale_id:null,movement_type:'sale',quantity_delta:-line.item.quantity,note:'Penjualan',created_at:now()})}
   const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),cashierSessionId:input.cashierSessionId||null,itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
   if(input.paymentMethod==='cash'&&input.cashierSessionId){const session=data.sessions.find((s:any)=>s.id===input.cashierSessionId&&s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,operation:'upsert',payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
   return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
@@ -423,7 +423,7 @@ export async function voidSale(saleId:string,reason:string) {
     const data=readBrowser();const sale=data.sales.find((s:any)=>s.id===saleId)
     if(!sale)throw new Error('Transaksi tidak ditemukan.')
     if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
-    if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product)product.stockBase+=line.quantity}}
+    if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product){product.stockBase+=line.quantity;data.stockMovements.push({id:id(),product_id:product.id,sale_id:saleId,movement_type:'void',quantity_delta:line.quantity,note:reason.trim(),created_at:now()})}}}
     sale.status='void';sale.voidReason=reason.trim();sale.reversedAt=now()
     if(sale.paymentMethod==='cash'||sale.payment_method==='cash')data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
     const session=data.sessions.find((s:any)=>s.id===sale.cashierSessionId&&s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(0,(session.expectedCash||0)-sale.total)
