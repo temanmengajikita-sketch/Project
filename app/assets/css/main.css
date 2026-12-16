@@ -1,35 +1,16 @@
 
-/* Komponen interaktif KasirinAja */
-.page-panel{margin-bottom:15px}
-.product-form{display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:12px;align-items:end;margin-top:18px}
-.product-form label{display:grid;gap:7px;font-size:11px;font-weight:700;color:#566273}
-.product-form input{width:100%;height:40px;border:1px solid #dfe5eb;border-radius:8px;padding:0 11px;font:inherit;font-weight:400;color:#202938;background:#fff}
-.primary-button{border:0;border-radius:9px;background:#009c70;color:#fff;font:inherit;font-size:12px;font-weight:700;padding:12px 16px;cursor:pointer}
-.primary-button:disabled{opacity:.45;cursor:not-allowed}
-.full-button{width:100%;margin-top:14px}
-.text-button{border:0;background:transparent;color:#159c75;font:inherit;font-size:11px;cursor:pointer}
-.simple-list{display:grid;margin-top:12px}
-.simple-list>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px 2px;border-top:1px solid #edf0f3}
-.simple-list b{font-size:12px;color:#293545}
-.simple-list span{font-size:10px;color:#8793a2;text-align:right}
-.cashier-layout{display:grid;grid-template-columns:1.3fr 1fr;gap:15px;align-items:start}
-.product-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:15px}
-.product-tile{display:grid;gap:7px;text-align:left;border:1px solid #e5ebef;background:#fff;border-radius:10px;padding:13px;cursor:pointer}
-.product-tile:disabled{opacity:.45;cursor:not-allowed}
-.product-tile b{font-size:12px;color:#293545}
-.product-tile span{font-size:12px;font-weight:700;color:#009c70}
-.product-tile small{font-size:10px;color:#8994a3}
-.cart-list{display:grid;gap:12px;margin-top:14px}
-.cart-list>div{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;border-bottom:1px solid #edf0f3;padding-bottom:10px}
-.cart-list>div>div:first-child{display:grid;gap:4px}
-.cart-list b{font-size:11px;color:#293545}
-.cart-list small{font-size:9px;color:#8994a3}
-.cart-list strong{font-size:11px;grid-column:1/-1;text-align:right;color:#293545}
-.qty-controls{display:flex;align-items:center;gap:9px}
-.qty-controls button{width:26px;height:26px;border:1px solid #dfe5eb;background:#fff;border-radius:6px;cursor:pointer}
-.cart-total{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e8edf1;margin-top:15px;padding-top:15px;color:#526071;font-size:12px}
-.cart-total strong{font-size:18px;color:#1d2938}
-.notice{position:sticky;bottom:78px;background:#e8faf3;color:#087b5c;border:1px solid #bcebd9;border-radius:9px;padding:11px 13px;font-size:11px;margin:12px 0}
-.helper-text{font-size:11px;line-height:1.6;color:#8793a2;margin:12px 0 0}
-@media(max-width:900px){.product-form{grid-template-columns:1fr 1fr}.cashier-layout{grid-template-columns:1fr}}
-@media(max-width:700px){.product-form{grid-template-columns:1fr}.product-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.simple-list>div{align-items:flex-start;flex-direction:column;gap:5px}.simple-list span{text-align:left}.notice{bottom:75px}}
+.product-form-wide{grid-template-columns:repeat(4,minmax(0,1fr))}
+.product-form select,.field-label select,.field-label input,.inline-form input,.search-input{height:40px;width:100%;border:1px solid #dfe5eb;border-radius:8px;padding:0 11px;background:#fff;color:#202938;font:inherit;font-size:12px}
+.inline-form{display:flex;gap:10px;margin-top:15px;max-width:520px}
+.inline-form input{flex:1}
+.chip-list{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.chip-list span{background:#edf8f4;color:#087b5c;padding:6px 10px;border-radius:20px;font-size:10px}
+.search-input{margin:14px 0 4px}
+.subline{display:block;color:#8c97a5;font-size:9px;margin-top:4px}
+.danger-button{border:1px solid #f0d4d4;background:#fff7f7;color:#b64a4a;border-radius:6px;padding:5px 8px;font:inherit;font-size:10px;margin-left:7px;cursor:pointer}
+.field-label{display:grid;gap:6px;margin-top:13px;font-size:11px;font-weight:700;color:#596575}
+.change-label{font-size:12px;color:#657182}
+.change-label b{color:#009c70}
+.product-form-wide .primary-button{height:40px}
+@media(max-width:900px){.product-form-wide{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.product-form-wide{grid-template-columns:1fr}.inline-form{flex-direction:column}.inline-form .primary-button{width:100%}}
