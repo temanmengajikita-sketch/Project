@@ -86,10 +86,12 @@ export async function saveProduct(input: Partial<Product> & { name: string; sell
   if (connection) {
     await connection.run('INSERT INTO products (id,sku,barcode,name,category_id,unit_id,cost_price,sell_price,stock_base,low_stock_threshold,active,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET sku=excluded.sku,barcode=excluded.barcode,name=excluded.name,category_id=excluded.category_id,unit_id=excluded.unit_id,cost_price=excluded.cost_price,sell_price=excluded.sell_price,stock_base=excluded.stock_base,low_stock_threshold=excluded.low_stock_threshold,active=excluded.active,updated_at=excluded.updated_at', [product.id,product.sku,product.barcode,product.name,product.categoryId,product.unitId,product.costPrice,product.sellPrice,product.stockBase,product.lowStockThreshold,product.active ? 1 : 0,product.createdAt,product.updatedAt])
     await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'product',product.id,'upsert',JSON.stringify(syncPayload),timestamp])
+    if(!input.id&&product.stockBase>0){const stockPayload={productId:product.id,delta:product.stockBase,stockAfter:product.stockBase,note:'Stok awal produk',createdAt:timestamp};await connection.run('INSERT INTO stock_movements (id,product_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?)',[id(),product.id,'initial',product.stockBase,'Stok awal produk',timestamp]);await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'stock_adjustment',product.id,'upsert',JSON.stringify(stockPayload),timestamp])}
   } else {
     const data=readBrowser(); const index=data.products.findIndex((p:Product)=>p.id===product.id)
     if(index>=0)data.products[index]=product;else data.products.push(product)
     data.outbox.push({id:id(),entityType:'product',entityId:product.id,operation:'upsert',payload:syncPayload,createdAt:timestamp,attempts:0,status:'pending'})
+    if(!input.id&&product.stockBase>0)data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:product.id,operation:'upsert',payload:{productId:product.id,delta:product.stockBase,stockAfter:product.stockBase,note:'Stok awal produk',createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
     writeBrowser(data)
   }
   return product
