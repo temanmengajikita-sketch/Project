@@ -17,7 +17,7 @@ const schema = [
   `CREATE INDEX IF NOT EXISTS idx_products_name ON products(name)`,
   `CREATE TABLE IF NOT EXISTS cashier_sessions (id TEXT PRIMARY KEY, opened_at TEXT NOT NULL, closed_at TEXT, opening_cash INTEGER NOT NULL DEFAULT 0, expected_cash INTEGER NOT NULL DEFAULT 0, counted_cash INTEGER, difference INTEGER, status TEXT NOT NULL CHECK(status IN ('open','closed')))`,
   `CREATE TABLE IF NOT EXISTS sales (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, subtotal INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, total INTEGER NOT NULL, payment_method TEXT NOT NULL, amount_paid INTEGER NOT NULL, change_amount INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'completed', cashier_session_id TEXT REFERENCES cashier_sessions(id), reversed_at TEXT)`,
-  `CREATE TABLE IF NOT EXISTS sale_items (id TEXT PRIMARY KEY, sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE, product_id TEXT REFERENCES products(id), product_name TEXT NOT NULL, sku_snapshot TEXT, quantity INTEGER NOT NULL CHECK(quantity > 0), unit_price INTEGER NOT NULL, discount INTEGER NOT NULL DEFAULT 0, line_total INTEGER NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sale_items (id TEXT PRIMARY KEY, sale_id TEXT NOT NULL REFERENCES sales(id) ON DELETE CASCADE, product_id TEXT REFERENCES products(id), product_name TEXT NOT NULL, sku_snapshot TEXT, quantity INTEGER NOT NULL CHECK(quantity > 0), unit_price INTEGER NOT NULL, cost_price INTEGER NOT NULL DEFAULT 0, cost_snapshot_known INTEGER NOT NULL DEFAULT 0, discount INTEGER NOT NULL DEFAULT 0, line_total INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS stock_movements (id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), sale_id TEXT REFERENCES sales(id), movement_type TEXT NOT NULL, quantity_delta INTEGER NOT NULL, note TEXT, created_at TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS cash_entries (id TEXT PRIMARY KEY, type TEXT NOT NULL CHECK(type IN ('in','out')), category TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount > 0), note TEXT, created_at TEXT NOT NULL, sale_id TEXT REFERENCES sales(id))`,
   `CREATE TABLE IF NOT EXISTS open_bills (id TEXT PRIMARY KEY, label TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
@@ -47,6 +47,10 @@ export async function initDatabase() {
     connection = consistency.result && exists.result ? await sqlite.retrieveConnection(DB_NAME, false) : await sqlite.createConnection(DB_NAME, false, 'no-encryption', 1, false)
     await connection.open()
     for (const statement of schema) await connection.execute(statement)
+    const itemColumns=await connection.query('PRAGMA table_info(sale_items)')
+    const columnNames=(itemColumns.values??[]).map((column:any)=>column.name)
+    if(!columnNames.includes('cost_price')) await connection.execute('ALTER TABLE sale_items ADD COLUMN cost_price INTEGER NOT NULL DEFAULT 0')
+    if(!columnNames.includes('cost_snapshot_known')) await connection.execute('ALTER TABLE sale_items ADD COLUMN cost_snapshot_known INTEGER NOT NULL DEFAULT 0')
     await connection.run('INSERT OR IGNORE INTO units (id,name,symbol,base_factor) VALUES (?,?,?,?)', ['unit-pcs','Buah','pcs',1])
     await connection.run('INSERT OR REPLACE INTO app_metadata (key,value) VALUES (?,?)', ['schema_version','1'])
   })()
@@ -103,7 +107,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
       const lines=[]
       for(const item of input.items) {
         if(!Number.isInteger(item.quantity)||item.quantity<=0) throw new Error('Jumlah barang tidak valid.')
-        const found=await connection.query('SELECT id,name,sku,sell_price,stock_base FROM products WHERE id=? AND active=1',[item.productId])
+        const found=await connection.query('SELECT id,name,sku,sell_price,cost_price,stock_base FROM products WHERE id=? AND active=1',[item.productId])
         const p=found.values?.[0] as any
         if(!p) throw new Error('Produk tidak ditemukan.')
         if(Number(p.stock_base)<item.quantity) throw new Error(`Stok ${p.name} tidak mencukupi.`)
@@ -122,7 +126,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
       const saleId=id(), createdAt=now()
       await connection.run('INSERT INTO sales (id,created_at,subtotal,discount,total,payment_method,amount_paid,change_amount,status,cashier_session_id) VALUES (?,?,?,?,?,?,?,?,?,?)',[saleId,createdAt,subtotal,discount+lines.reduce((s,l)=>s+l.discount,0),total,input.paymentMethod,amountPaid,change,'completed',input.cashierSessionId||null])
       for(const line of lines) {
-        await connection.run('INSERT INTO sale_items (id,sale_id,product_id,product_name,sku_snapshot,quantity,unit_price,discount,line_total) VALUES (?,?,?,?,?,?,?,?,?)',[id(),saleId,line.product.id,line.product.name,line.product.sku,line.quantity,line.price,line.discount,line.lineTotal])
+        await connection.run('INSERT INTO sale_items (id,sale_id,product_id,product_name,sku_snapshot,quantity,unit_price,cost_price,cost_snapshot_known,discount,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[id(),saleId,line.product.id,line.product.name,line.product.sku,line.quantity,line.price,Number(line.product.cost_price||0),1,line.discount,line.lineTotal])
         await connection.run('UPDATE products SET stock_base=stock_base-?,updated_at=? WHERE id=?',[line.quantity,createdAt,line.product.id])
         await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),line.product.id,saleId,'sale',-line.quantity,'Penjualan',createdAt])
       }
@@ -134,11 +138,11 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
     } catch(error) { await connection.rollbackTransaction(); throw error }
   }
   const data=readBrowser();let subtotal=0;const lines=[]
-  for(const item of input.items){const p=data.products.find((x:Product)=>x.id===item.productId);if(!p)throw new Error('Produk tidak ditemukan.');if(item.quantity<=0||p.stockBase<item.quantity)throw new Error('Jumlah atau stok produk tidak mencukupi.');const price=item.unitPrice??p.sellPrice;const lineDiscount=Math.min(price*item.quantity,Math.max(0,Math.round(item.discount||0)));subtotal+=price*item.quantity;lines.push({p,item,price,lineDiscount,lineTotal:price*item.quantity-lineDiscount})}
+  for(const item of input.items){const p=data.products.find((x:Product)=>x.id===item.productId);if(!p)throw new Error('Produk tidak ditemukan.');if(item.quantity<=0||p.stockBase<item.quantity)throw new Error('Jumlah atau stok produk tidak mencukupi.');const price=item.unitPrice??p.sellPrice;const lineDiscount=Math.min(price*item.quantity,Math.max(0,Math.round(item.discount||0)));subtotal+=price*item.quantity;lines.push({p,item,price,costPrice:Number(p.costPrice||0),lineDiscount,lineTotal:price*item.quantity-lineDiscount})}
   const lineDiscountTotal=lines.reduce((s,l)=>s+l.lineDiscount,0);const discount=Math.min(subtotal-lineDiscountTotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lineDiscountTotal
   if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
   for(const line of lines)line.p.stockBase-=line.item.quantity
-  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity})),status:'completed'}
+  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity,unitPrice:l.price,costPrice:l.costPrice,lineTotal:l.lineTotal})),status:'completed'}
   if(input.paymentMethod==='cash'){const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
   return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
 }
@@ -250,4 +254,19 @@ export async function voidSale(saleId:string,reason:string) {
     writeBrowser(data)
   }
   return true
+}
+
+export async function getSalesReport(fromDate:string,toDate:string):Promise<any> {
+  await initDatabase()
+  if(fromDate>toDate) throw new Error('Rentang tanggal laporan tidak valid.')
+  if(!connection) {
+    const data=readBrowser()
+    const rows=data.sales.filter((sale:any)=>sale.status!=='void'&&String(sale.createdAt||sale.date||'').slice(0,10)>=fromDate&&String(sale.createdAt||sale.date||'').slice(0,10)<=toDate)
+    let sales=0,knownCost=0,unknownItems=0,transactions=0
+    for(const sale of rows){sales+=Number(sale.total||0);transactions++;for(const line of sale.itemsDetail||[]){if(typeof line.costPrice==='number'){knownCost+=line.costPrice*line.quantity}else unknownItems+=line.quantity}}
+    return {sales,knownCost,profit:sales-knownCost,transactions,unknownItems,fromDate,toDate}
+  }
+  const result=await connection.query("SELECT COALESCE(SUM(s.total),0) AS sales,COUNT(s.id) AS transactions,COALESCE(SUM(CASE WHEN si.cost_snapshot_known=1 THEN si.cost_price*si.quantity ELSE 0 END),0) AS known_cost,COALESCE(SUM(CASE WHEN si.cost_snapshot_known=0 THEN si.quantity ELSE 0 END),0) AS unknown_items FROM sales s LEFT JOIN sale_items si ON si.sale_id=s.id WHERE s.status='completed' AND date(s.created_at) BETWEEN date(?) AND date(?)",[fromDate,toDate])
+  const row=result.values?.[0]??{}
+  return {sales:Number(row.sales||0),knownCost:Number(row.known_cost||0),profit:Number(row.sales||0)-Number(row.known_cost||0),transactions:Number(row.transactions||0),unknownItems:Number(row.unknown_items||0),fromDate,toDate}
 }
