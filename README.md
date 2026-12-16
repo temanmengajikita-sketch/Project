@@ -42,7 +42,7 @@ Application ID: `com.kasirinaja.app`
 
 ## Rencana tahap berikutnya
 
-1. Penyempurnaan pengaturan toko, tema, dan bahasa.
+1. Penyempurnaan pengaturan toko dan tema dengan antarmuka Bahasa Indonesia saja.
 2. Pengujian alur database, kasir, stok, laporan, dan backup/pemulihan.
 3. Integrasi Google Spreadsheet opsional dengan antrean Outbox.
 4. Integrasi kamera/barcode dan printer ESC/POS.
