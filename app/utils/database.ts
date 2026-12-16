@@ -127,8 +127,17 @@ export async function adjustStock(productId:string,delta:number,note:string):Pro
 
 export async function deleteProduct(productId: string) {
   await initDatabase()
-  if (connection) await connection.run('UPDATE products SET active=0,updated_at=? WHERE id=?',[now(),productId])
-  else { const data=readBrowser(); data.products=data.products.filter((p:Product)=>p.id!==productId);writeBrowser(data) }
+  const timestamp=now()
+  if (connection) {
+    await connection.run('UPDATE products SET active=0,updated_at=? WHERE id=?',[timestamp,productId])
+    await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'product',productId,'upsert',JSON.stringify({id:productId,active:false,updatedAt:timestamp}),timestamp])
+  } else {
+    const data=readBrowser()
+    const product=data.products.find((p:Product)=>p.id===productId)
+    if(product){product.active=false;product.updatedAt=timestamp}
+    data.outbox.push({id:id(),entityType:'product',entityId:productId,operation:'upsert',payload:{id:productId,active:false,updatedAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
+    writeBrowser(data)
+  }
 }
 export async function listCategories(): Promise<Category[]> {
   await initDatabase()
