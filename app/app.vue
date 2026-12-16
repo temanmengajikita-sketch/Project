@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { BarcodeScanner, BarcodeFormat } from '@capacitor-mlkit/barcode-scanning'
+import { App } from '@capacitor/app'
 import { checkout as saveSale, dashboardSummary, deleteProduct, exportBackup, listCategories, listProducts, listSales, saveCategory, saveProduct, getActiveCashierSession, openCashierSession, closeCashierSession, voidSale, listCashEntries, saveCashEntry, getSalesReport, importBackup, saveOpenBill, listOpenBills, deleteOpenBill, listPendingSync, completeSync, failSync } from '~/utils/database'
 import type { Category, Product } from '~/types/database'
 
@@ -61,7 +62,7 @@ async function refresh(){
   catch(e){notify(e instanceof Error?e.message:'Gagal memuat data lokal.')}
   finally{busy.value=false}
 }
-onMounted(()=>{try{darkMode.value=localStorage.getItem('kasirinaja-theme')==='dark';storeName.value=localStorage.getItem('kasirinaja-store-name')||'Toko Anda';storePhone.value=localStorage.getItem('kasirinaja-store-phone')||'';storeAddress.value=localStorage.getItem('kasirinaja-store-address')||'';spreadsheetUrl.value=localStorage.getItem('kasirinaja-sheet-url')||'';spreadsheetToken.value=localStorage.getItem('kasirinaja-sheet-token')||''}catch{};refresh()})
+onMounted(()=>{try{darkMode.value=localStorage.getItem('kasirinaja-theme')==='dark';storeName.value=localStorage.getItem('kasirinaja-store-name')||'Toko Anda';storePhone.value=localStorage.getItem('kasirinaja-store-phone')||'';storeAddress.value=localStorage.getItem('kasirinaja-store-address')||'';spreadsheetUrl.value=localStorage.getItem('kasirinaja-sheet-url')||'';spreadsheetToken.value=localStorage.getItem('kasirinaja-sheet-token')||''}catch{};refresh();App.addListener('appRestoredResult',async(event)=>{if(event.pluginId!=='BarcodeScanner'||event.methodName!=='scan')return;if(!event.success){notify(event.error?.message||'Pemindaian barcode terhenti. Silakan coba kembali.');return}const code=(event.data as any)?.barcodes?.[0]?.rawValue?.trim();if(!code){notify('Pemindaian selesai tanpa barcode.');return}barcodeEntry.value=code;await refresh();await scanBarcode()})})
 function navigate(page:string){activePage.value=page;notice.value='';if(page==='Produk'||page==='Kasir'||page==='Transaksi'||page==='Laporan')refresh();if(page==='Laporan')loadReport()}
 async function loadReport(){try{report.value=await getSalesReport(reportFrom.value,reportTo.value)}catch(e){notify(e instanceof Error?e.message:'Gagal memuat laporan.')}}
 async function addProduct(){
