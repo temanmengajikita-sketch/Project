@@ -165,6 +165,75 @@ export async function saveCategory(name: string): Promise<Category> {
   }
   return category
 }
+export async function updateCategory(categoryId:string,name:string):Promise<Category> {
+  await initDatabase()
+  const clean=name.trim()
+  if(!clean)throw new Error('Nama kategori wajib diisi.')
+  const timestamp=now()
+  if(connection) {
+    await connection.beginTransaction()
+    try {
+      const found=await connection.query('SELECT id,name,created_at as createdAt FROM categories WHERE id=?',[categoryId])
+      if(!found.values?.length)throw new Error('Kategori tidak ditemukan.')
+      const duplicate=await connection.query('SELECT id FROM categories WHERE lower(name)=lower(?) AND id<>?',[clean,categoryId])
+      if(duplicate.values?.length)throw new Error('Nama kategori sudah digunakan.')
+      await connection.run('UPDATE categories SET name=? WHERE id=?',[clean,categoryId])
+      const category={...found.values[0],name:clean}
+      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'category',categoryId,'upsert',JSON.stringify(category),timestamp])
+      await connection.commitTransaction()
+      return category as Category
+    } catch(error) {await connection.rollbackTransaction();throw error}
+  }
+  const data=readBrowser()
+  const category=data.categories.find((item:Category)=>item.id===categoryId)
+  if(!category)throw new Error('Kategori tidak ditemukan.')
+  if(data.categories.some((item:Category)=>item.id!==categoryId&&item.name.toLowerCase()===clean.toLowerCase()))throw new Error('Nama kategori sudah digunakan.')
+  category.name=clean
+  data.outbox.push({id:id(),entityType:'category',entityId:categoryId,operation:'upsert',payload:category,createdAt:timestamp,attempts:0,status:'pending'})
+  writeBrowser(data)
+  return category
+}
+
+export async function deleteCategory(categoryId:string,reassignToCategoryId:string|null):Promise<number> {
+  await initDatabase()
+  const timestamp=now()
+  if(reassignToCategoryId===categoryId)throw new Error('Kategori tujuan harus berbeda dari kategori yang akan dihapus.')
+  if(connection) {
+    await connection.beginTransaction()
+    try {
+      const found=await connection.query('SELECT id FROM categories WHERE id=?',[categoryId])
+      if(!found.values?.length)throw new Error('Kategori tidak ditemukan.')
+      if(reassignToCategoryId) {
+        const target=await connection.query('SELECT id FROM categories WHERE id=?',[reassignToCategoryId])
+        if(!target.values?.length)throw new Error('Kategori tujuan tidak ditemukan.')
+      }
+      const linked=await connection.query('SELECT id,sku,barcode,name,category_id as categoryId,unit_id as unitId,cost_price as costPrice,sell_price as sellPrice,stock_base as stockBase,low_stock_threshold as lowStockThreshold,active,created_at as createdAt,updated_at as updatedAt FROM products WHERE category_id=?',[categoryId])
+      for(const row of linked.values??[]) {
+        await connection.run('UPDATE products SET category_id=?,updated_at=? WHERE id=?',[reassignToCategoryId,timestamp,row.id])
+        const payload={...row,categoryId:reassignToCategoryId,updatedAt:timestamp}
+        await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'product',row.id,'upsert',JSON.stringify(payload),timestamp])
+      }
+      await connection.run('DELETE FROM categories WHERE id=?',[categoryId])
+      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'category',categoryId,'delete',JSON.stringify({id:categoryId,deletedAt:timestamp}),timestamp])
+      await connection.commitTransaction()
+      return (linked.values??[]).length
+    } catch(error) {await connection.rollbackTransaction();throw error}
+  }
+  const data=readBrowser()
+  if(!data.categories.some((item:Category)=>item.id===categoryId))throw new Error('Kategori tidak ditemukan.')
+  if(reassignToCategoryId&&!data.categories.some((item:Category)=>item.id===reassignToCategoryId))throw new Error('Kategori tujuan tidak ditemukan.')
+  const linked=data.products.filter((p:Product)=>p.categoryId===categoryId)
+  for(const product of linked) {
+    product.categoryId=reassignToCategoryId
+    product.updatedAt=timestamp
+    data.outbox.push({id:id(),entityType:'product',entityId:product.id,operation:'upsert',payload:{...product,categoryId:reassignToCategoryId,updatedAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
+  }
+  data.categories=data.categories.filter((item:Category)=>item.id!==categoryId)
+  data.outbox.push({id:id(),entityType:'category',entityId:categoryId,operation:'delete',payload:{id:categoryId,deletedAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
+  writeBrowser(data)
+  return linked.length
+}
+
 export async function listUnits(): Promise<Unit[]> {
   await initDatabase()
   if(!connection) return readBrowser().units
