@@ -265,8 +265,8 @@ export async function saveCashEntry(type:'in'|'out',category:string,amount:numbe
   await initDatabase();if(!Number.isInteger(amount)||amount<=0)throw new Error('Nominal harus berupa bilangan positif.')
   const entry={id:id(),type,category:category.trim(),amount,note,createdAt:now()}
   if(!entry.category)throw new Error('Kategori arus kas wajib diisi.')
-  if(connection){await connection.beginTransaction();try{await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,entry.category,amount,note,entry.createdAt]);await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash+?) WHERE status='open'",[type==='in'?amount:-amount]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
-  else{const data=readBrowser();data.cashEntries.push(entry);const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=Math.max(0,(session.expectedCash||0)+(type==='in'?amount:-amount));writeBrowser(data)}
+  if(connection){await connection.beginTransaction();try{await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,entry.category,amount,note,entry.createdAt]);await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash+?) WHERE status='open'",[type==='in'?amount:-amount]);await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'cash_entry',entry.id,'upsert',JSON.stringify(entry),entry.createdAt]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
+  else{const data=readBrowser();data.cashEntries.push(entry);const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=Math.max(0,(session.expectedCash||0)+(type==='in'?amount:-amount));data.outbox.push({id:id(),entityType:'cash_entry',entityId:entry.id,operation:'upsert',payload:entry,createdAt:entry.createdAt,attempts:0,status:'pending'});writeBrowser(data)}
   return entry
 }
 export async function listCashEntries():Promise<any[]> {
@@ -298,8 +298,8 @@ export async function openCashierSession(openingCash:number) {
   if(!Number.isInteger(openingCash)||openingCash<0)throw new Error('Modal awal harus berupa angka nol atau lebih.')
   if(await getActiveCashierSession())throw new Error('Sesi kasir masih terbuka.')
   const session={id:id(),openedAt:now(),openingCash,expectedCash:openingCash,status:'open'}
-  if(connection)await connection.run("INSERT INTO cashier_sessions (id,opened_at,opening_cash,expected_cash,status) VALUES (?,?,?,?,?)",[session.id,session.openedAt,openingCash,openingCash,'open'])
-  else{const data=readBrowser();data.sessions.push(session);writeBrowser(data)}
+  if(connection){await connection.beginTransaction();try{await connection.run("INSERT INTO cashier_sessions (id,opened_at,opening_cash,expected_cash,status) VALUES (?,?,?,?,?)",[session.id,session.openedAt,openingCash,openingCash,'open']);await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'cashier_session',session.id,'upsert',JSON.stringify(session),session.openedAt]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
+  else{const data=readBrowser();data.sessions.push(session);data.outbox.push({id:id(),entityType:'cashier_session',entityId:session.id,operation:'upsert',payload:session,createdAt:session.openedAt,attempts:0,status:'pending'});writeBrowser(data)}
   return session
 }
 export async function closeCashierSession(countedCash:number) {
@@ -309,8 +309,10 @@ export async function closeCashierSession(countedCash:number) {
   if(!active)throw new Error('Tidak ada sesi kasir yang terbuka.')
   const expected=Number(active.expectedCash ?? active.expected_cash ?? active.openingCash ?? active.opening_cash ?? 0)
   const difference=countedCash-expected
-  if(connection)await connection.run("UPDATE cashier_sessions SET closed_at=?,counted_cash=?,difference=?,status='closed' WHERE id=? AND status='open'",[now(),countedCash,difference,active.id])
-  else{const data=readBrowser();const row=data.sessions.find((s:any)=>s.id===active.id);if(row){row.closedAt=now();row.countedCash=countedCash;row.difference=difference;row.status='closed'}writeBrowser(data)}
+  const closedAt=now()
+  const payload={id:active.id,closedAt,countedCash,expectedCash:expected,difference,status:'closed'}
+  if(connection){await connection.beginTransaction();try{await connection.run("UPDATE cashier_sessions SET closed_at=?,counted_cash=?,difference=?,status='closed' WHERE id=? AND status='open'",[closedAt,countedCash,difference,active.id]);await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'cashier_session',active.id,'upsert',JSON.stringify(payload),closedAt]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
+  else{const data=readBrowser();const row=data.sessions.find((s:any)=>s.id===active.id);if(row){row.closedAt=closedAt;row.countedCash=countedCash;row.difference=difference;row.status='closed'}data.outbox.push({id:id(),entityType:'cashier_session',entityId:active.id,operation:'upsert',payload,createdAt:closedAt,attempts:0,status:'pending'});writeBrowser(data)}
   return {expectedCash:expected,countedCash,difference}
 }
 export async function voidSale(saleId:string,reason:string) {
