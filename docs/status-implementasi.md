@@ -29,11 +29,14 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [ ] Pemindaian barcode menggunakan kamera Android.
 - [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
 - [ ] Sinkronisasi Google Spreadsheet dengan konfigurasi, retry, idempotensi, dan kebijakan konflik.
-- [ ] Tema gelap/terang dan bahasa Indonesia/Inggris.
+- [x] Preferensi tema gelap/terang tersimpan secara lokal.
+- [x] Profil toko (nama, telepon, alamat) tersimpan secara lokal.
+- [ ] Bahasa Indonesia/Inggris untuk seluruh antarmuka.
 - [ ] Pengumuman dari spreadsheet.
 - [x] Ekspor laporan penjualan ke CSV.
 - [x] Simpan dan muat kembali tagihan tertunda.
 - [ ] Pengujian unit, integrasi, dan perangkat Android.
+- [ ] Sinkronisasi Google Spreadsheet, kamera barcode, dan printer thermal.
 
 ## Catatan laporan
 - Laba kotor dihitung dari omzet dikurangi harga modal yang disimpan saat transaksi.
