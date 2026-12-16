@@ -229,6 +229,21 @@ export async function listSales(): Promise<any[]> {
   const result=await connection.query('SELECT * FROM sales ORDER BY created_at DESC')
   return result.values??[]
 }
+export async function getSaleReceipt(saleId:string):Promise<any|null> {
+  await initDatabase()
+  if(connection) {
+    const result=await connection.query('SELECT id,created_at as createdAt,subtotal,discount,total,payment_method as paymentMethod,amount_paid as amountPaid,change_amount as changeAmount,status FROM sales WHERE id=?',[saleId])
+    if(!result.values?.length)return null
+    const items=await connection.query('SELECT product_name as name,sku_snapshot as sku,quantity,unit_price as unitPrice,line_total as lineTotal FROM sale_items WHERE sale_id=? ORDER BY rowid',[saleId])
+    return {...result.values[0],items:items.values??[]}
+  }
+  const sale=readBrowser().sales.find((row:any)=>row.id===saleId)
+  if(!sale)return null
+  const data=readBrowser()
+  const items=Array.isArray(sale.itemsDetail)?sale.itemsDetail.map((item:any)=>({name:item.name||data.products.find((p:Product)=>p.id===item.productId)?.name||'Produk',sku:item.sku||null,quantity:Number(item.quantity||0),unitPrice:Number(item.unitPrice||0),lineTotal:Number(item.lineTotal||0)})):[]
+  return {...sale,createdAt:sale.createdAt||sale.date,paymentMethod:sale.paymentMethod||sale.payment_method,changeAmount:sale.change??0,items}
+}
+
 export async function saveOpenBill(label:string, payload:unknown) {
   await initDatabase();const stamp=now(),bill={id:id(),label,payload:JSON.stringify(payload),createdAt:stamp,updatedAt:stamp}
   if(connection)await connection.run('INSERT INTO open_bills (id,label,payload,created_at,updated_at) VALUES (?,?,?,?,?)',[bill.id,bill.label,bill.payload,stamp,stamp])
