@@ -335,7 +335,10 @@ export async function importBackup(file:File):Promise<void> {
     const saleItems=source.saleItems??source.sale_items??[]
     const sales=(source.sales??[]).map((row:any)=>{const saleId=String(row.id);const items=saleItems.filter((item:any)=>String(pick(item,'saleId','sale_id'))===saleId).map((item:any)=>({productId:pick(item,'productId','product_id'),name:pick(item,'name','product_name'),quantity:Number(item.quantity??0),unitPrice:Number(pick(item,'unitPrice','unit_price')??0),costPrice:Number(pick(item,'costPrice','cost_price')??0),lineTotal:Number(pick(item,'lineTotal','line_total')??0)}));return {...row,createdAt:pick(row,'createdAt','created_at')??row.date,paymentMethod:pick(row,'paymentMethod','payment_method'),amountPaid:Number(pick(row,'amountPaid','amount_paid')??0),change:Number(pick(row,'change','change_amount')??0),cashierSessionId:pick(row,'cashierSessionId','cashier_session_id'),itemsDetail:Array.isArray(row.itemsDetail)?row.itemsDetail:items,status:row.status??'completed'}})
     const outbox=(source.outbox??source.sync_outbox??[]).map((row:any)=>({...row,entityType:pick(row,'entityType','entity_type'),entityId:pick(row,'entityId','entity_id'),createdAt:pick(row,'createdAt','created_at'),lastError:pick(row,'lastError','last_error'),payload:typeof row.payload==='string'?row.payload:row.payload}))
-    const normalized={categories:source.categories??[],units:source.units??[],products,sales,cashEntries,sessions,outbox,openBills:source.openBills??source.open_bills??[]}
+    const categories=(source.categories??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at')}))
+    const units=(source.units??[]).map((row:any)=>({...row,baseFactor:Number(pick(row,'baseFactor','base_factor')??1)}))
+    const openBills=(source.openBills??source.open_bills??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at'),updatedAt:pick(row,'updatedAt','updated_at'),payload:row.payload}))
+    const normalized={categories,units,products,sales,cashEntries,sessions,outbox,openBills}
     writeBrowser(normalized)
   }
 }
