@@ -101,7 +101,10 @@ jobs:
           tree.write(path, encoding="utf-8", xml_declaration=True)
           PY
 
-      - name: Siapkan pengujian SQLite native Android\n        run: python3 scripts/prepare-android-db-tests.py\n\n      - name: Tambahkan repositori Maven alternatif
+      - name: Siapkan pengujian SQLite native Android
+        run: python3 scripts/prepare-android-db-tests.py
+
+      - name: Tambahkan repositori Maven alternatif
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -121,7 +124,16 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Uji SQLite native pada emulator Android\n        uses: reactivecircus/android-emulator-runner@v2\n        with:\n          api-level: 35\n          target: google_apis\n          arch: x86_64\n          profile: pixel_2\n          script: cd android && ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace\n\n      - name: Validasi APK
+      - name: Uji SQLite native pada emulator Android
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          script: cd android && ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+
+      - name: Validasi APK
         id: apk
         shell: bash
         run: |

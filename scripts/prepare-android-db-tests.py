@@ -8,8 +8,8 @@ if not gradle.exists():
 text = gradle.read_text()
 if "testInstrumentationRunner" not in text:
     text, count = re.subn(
-        r"(defaultConfig\\s*\\{)",
-        r'\\1\\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"',
+        r"(defaultConfig\s*\{)",
+        r'\1\n        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"',
         text,
         count=1,
     )
@@ -17,11 +17,11 @@ if "testInstrumentationRunner" not in text:
         raise SystemExit("Blok defaultConfig tidak ditemukan")
 if "androidx.test:runner" not in text:
     if "dependencies {" not in text:
-        text += "\\ndependencies {\\n    androidTestImplementation 'androidx.test:runner:1.6.2'\\n    androidTestImplementation 'androidx.test.ext:junit:1.2.1'\\n}\\n"
+        text += "\ndependencies {\n    androidTestImplementation 'androidx.test:runner:1.6.2'\n    androidTestImplementation 'androidx.test.ext:junit:1.2.1'\n}\n"
     else:
         text = text.replace(
             "dependencies {",
-            "dependencies {\\n    androidTestImplementation 'androidx.test:runner:1.6.2'\\n    androidTestImplementation 'androidx.test.ext:junit:1.2.1'",
+            "dependencies {\n    androidTestImplementation 'androidx.test:runner:1.6.2'\n    androidTestImplementation 'androidx.test.ext:junit:1.2.1'",
             1,
         )
 gradle.write_text(text)
