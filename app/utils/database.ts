@@ -189,3 +189,61 @@ export async function exportBackup():Promise<Blob> {
   return new Blob([JSON.stringify({payload,checksum},null,2)],{type:'application/json'})
 }
 export async function closeDatabase(){if(connection){await connection.close();connection=null}ready=null}
+
+
+export async function getActiveCashierSession(): Promise<any | null> {
+  await initDatabase()
+  if (!connection) return readBrowser().sessions.find((s:any)=>s.status==='open') ?? null
+  const result=await connection.query("SELECT id,opened_at as openedAt,opening_cash as openingCash,expected_cash as expectedCash,status FROM cashier_sessions WHERE status='open' ORDER BY opened_at DESC LIMIT 1")
+  return result.values?.[0] ?? null
+}
+export async function openCashierSession(openingCash:number) {
+  await initDatabase()
+  if(!Number.isInteger(openingCash)||openingCash<0)throw new Error('Modal awal harus berupa angka nol atau lebih.')
+  if(await getActiveCashierSession())throw new Error('Sesi kasir masih terbuka.')
+  const session={id:id(),openedAt:now(),openingCash,expectedCash:openingCash,status:'open'}
+  if(connection)await connection.run("INSERT INTO cashier_sessions (id,opened_at,opening_cash,expected_cash,status) VALUES (?,?,?,?,?)",[session.id,session.openedAt,openingCash,openingCash,'open'])
+  else{const data=readBrowser();data.sessions.push(session);writeBrowser(data)}
+  return session
+}
+export async function closeCashierSession(countedCash:number) {
+  await initDatabase()
+  if(!Number.isInteger(countedCash)||countedCash<0)throw new Error('Uang fisik harus berupa angka nol atau lebih.')
+  const active=await getActiveCashierSession()
+  if(!active)throw new Error('Tidak ada sesi kasir yang terbuka.')
+  const expected=Number(active.expectedCash ?? active.expected_cash ?? active.openingCash ?? active.opening_cash ?? 0)
+  const difference=countedCash-expected
+  if(connection)await connection.run("UPDATE cashier_sessions SET closed_at=?,counted_cash=?,difference=?,status='closed' WHERE id=? AND status='open'",[now(),countedCash,difference,active.id])
+  else{const data=readBrowser();const row=data.sessions.find((s:any)=>s.id===active.id);if(row){row.closedAt=now();row.countedCash=countedCash;row.difference=difference;row.status='closed'}writeBrowser(data)}
+  return {expectedCash:expected,countedCash,difference}
+}
+export async function voidSale(saleId:string,reason:string) {
+  await initDatabase()
+  if(!reason.trim())throw new Error('Alasan pembatalan wajib diisi.')
+  if(connection) {
+    await connection.beginTransaction()
+    try {
+      const saleResult=await connection.query("SELECT id,total,payment_method,status FROM sales WHERE id=?",[saleId])
+      const sale=saleResult.values?.[0] as any
+      if(!sale)throw new Error('Transaksi tidak ditemukan.')
+      if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
+      const itemResult=await connection.query('SELECT product_id,quantity,product_name FROM sale_items WHERE sale_id=?',[saleId])
+      for(const item of itemResult.values??[]) {
+        if(!item.product_id)continue
+        await connection.run('UPDATE products SET stock_base=stock_base+?,updated_at=? WHERE id=?',[item.quantity,now(),item.product_id])
+        await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),item.product_id,saleId,'void',item.quantity,reason,now()])
+      }
+      await connection.run("UPDATE sales SET status='void',reversed_at=? WHERE id=? AND status<>'void'",[now(),saleId])
+      if(sale.payment_method==='cash')await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId])
+      await connection.commitTransaction()
+    } catch(error) {await connection.rollbackTransaction();throw error}
+  } else {
+    const data=readBrowser();const sale=data.sales.find((s:any)=>s.id===saleId)
+    if(!sale)throw new Error('Transaksi tidak ditemukan.')
+    if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
+    sale.status='void';sale.voidReason=reason;sale.reversedAt=now()
+    data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
+    writeBrowser(data)
+  }
+  return true
+}
