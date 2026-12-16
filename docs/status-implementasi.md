@@ -34,7 +34,7 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Fondasi konfigurasi URL/token, antrean lokal, retry counter, dan sinkronisasi manual untuk transaksi melalui kontrak Apps Script.
 - [ ] Deploy dan uji endpoint Google Apps Script milik toko.
 - [x] Antrean sinkronisasi untuk produk (termasuk penonaktifan), kategori baru, dan penyesuaian stok manual.
-- [ ] Antrean sinkronisasi untuk arus kas dan sesi kasir.
+- [x] Antrean sinkronisasi untuk catatan arus kas serta pembukaan/penutupan sesi kasir.
 - [ ] Kebijakan konflik dan sinkronisasi dua arah.
 - [x] Preferensi tema gelap/terang tersimpan secara lokal.
 - [x] Profil toko (nama, telepon, alamat) tersimpan secara lokal.
