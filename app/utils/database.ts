@@ -28,11 +28,24 @@ const schema = [
 
 function id() { return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}` }
 function now() { return new Date().toISOString() }
-function readBrowser(): Record<string, any[]> {
-  try { return JSON.parse(localStorage.getItem(browserKey) || '{"categories":[],"units":[],"products":[],"sales":[],"cashEntries":[],"sessions":[],"outbox":[]}') }
-  catch { return { categories: [], units: [], products: [], sales: [], cashEntries: [], sessions: [], outbox: [] } }
+type BrowserData = { categories:any[]; units:any[]; products:any[]; sales:any[]; cashEntries:any[]; sessions:any[]; outbox:any[]; openBills:any[] }
+function readBrowser(): BrowserData {
+  const empty:BrowserData={categories:[],units:[],products:[],sales:[],cashEntries:[],sessions:[],outbox:[],openBills:[]}
+  try {
+    const parsed=JSON.parse(localStorage.getItem(browserKey)||'{}')
+    return {
+      categories:Array.isArray(parsed.categories)?parsed.categories:[],
+      units:Array.isArray(parsed.units)?parsed.units:[],
+      products:Array.isArray(parsed.products)?parsed.products:[],
+      sales:Array.isArray(parsed.sales)?parsed.sales:[],
+      cashEntries:Array.isArray(parsed.cashEntries)?parsed.cashEntries:[],
+      sessions:Array.isArray(parsed.sessions)?parsed.sessions:[],
+      outbox:Array.isArray(parsed.outbox)?parsed.outbox:[],
+      openBills:Array.isArray(parsed.openBills)?parsed.openBills:[]
+    }
+  } catch { return empty }
 }
-function writeBrowser(data: Record<string, any[]>) { localStorage.setItem(browserKey, JSON.stringify(data)) }
+function writeBrowser(data: BrowserData) { localStorage.setItem(browserKey, JSON.stringify(data)) }
 
 export async function initDatabase() {
   if (ready) return ready
