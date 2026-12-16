@@ -139,7 +139,7 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
       const saleId=id(), createdAt=now()
       await connection.run('INSERT INTO sales (id,created_at,subtotal,discount,total,payment_method,amount_paid,change_amount,status,cashier_session_id) VALUES (?,?,?,?,?,?,?,?,?,?)',[saleId,createdAt,subtotal,discount+lines.reduce((s,l)=>s+l.discount,0),total,input.paymentMethod,amountPaid,change,'completed',input.cashierSessionId||null])
       for(const line of lines) {
-        await connection.run('INSERT INTO sale_items (id,sale_id,product_id,product_name,sku_snapshot,quantity,unit_price,cost_price,cost_snapshot_known,discount,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[id(),saleId,line.product.id,line.product.name,line.product.sku,line.quantity,line.price,Number(line.product.cost_price||0),1,line.discount,line.lineTotal])
+        await connection.run('INSERT INTO sale_items (id,sale_id,product_id,product_name,sku_snapshot,quantity,unit_price,cost_price,cost_snapshot_known,discount,line_total) VALUES (?,?,?,?,?,?,?,?,?,?,?)',[id(),saleId,line.product.id,line.product.name,line.product.sku,line.quantity,line.price,Number(line.product.cost_price||0),Number(line.product.cost_price||0)>0?1:0,line.discount,line.lineTotal])
         await connection.run('UPDATE products SET stock_base=stock_base-?,updated_at=? WHERE id=?',[line.quantity,createdAt,line.product.id])
         await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),line.product.id,saleId,'sale',-line.quantity,'Penjualan',createdAt])
       }
@@ -284,7 +284,7 @@ export async function getSalesReport(fromDate:string,toDate:string):Promise<any>
     const data=readBrowser()
     const rows=data.sales.filter((sale:any)=>sale.status!=='void'&&String(sale.createdAt||sale.date||'').slice(0,10)>=fromDate&&String(sale.createdAt||sale.date||'').slice(0,10)<=toDate)
     let sales=0,knownCost=0,unknownItems=0,transactions=0
-    for(const sale of rows){sales+=Number(sale.total||0);transactions++;if(!Array.isArray(sale.itemsDetail)){unknownItems+=Number(sale.items||1);continue}for(const line of sale.itemsDetail){if(typeof line.costPrice==='number'){knownCost+=line.costPrice*line.quantity}else unknownItems+=Number(line.quantity||1)}}
+    for(const sale of rows){sales+=Number(sale.total||0);transactions++;if(!Array.isArray(sale.itemsDetail)){unknownItems+=Number(sale.items||1);continue}for(const line of sale.itemsDetail){if(typeof line.costPrice==='number'&&line.costPrice>0){knownCost+=line.costPrice*line.quantity}else unknownItems+=Number(line.quantity||1)}}
     return {sales,knownCost,profit:sales-knownCost,transactions,unknownItems,fromDate,toDate}
   }
   const result=await connection.query("SELECT (SELECT COALESCE(SUM(total),0) FROM sales WHERE status='completed' AND date(created_at) BETWEEN date(?) AND date(?)) AS sales,(SELECT COUNT(*) FROM sales WHERE status='completed' AND date(created_at) BETWEEN date(?) AND date(?)) AS transactions,(SELECT COALESCE(SUM(si.cost_price*si.quantity),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='completed' AND si.cost_snapshot_known=1 AND date(s.created_at) BETWEEN date(?) AND date(?)) AS known_cost,(SELECT COALESCE(SUM(si.quantity),0) FROM sale_items si JOIN sales s ON s.id=si.sale_id WHERE s.status='completed' AND si.cost_snapshot_known=0 AND date(s.created_at) BETWEEN date(?) AND date(?)) AS unknown_items",[fromDate,toDate,fromDate,toDate,fromDate,toDate,fromDate,toDate])
