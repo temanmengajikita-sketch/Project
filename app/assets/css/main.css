@@ -31,3 +31,7 @@
 .report-stats{margin-top:12px}
 .report-stats .stat-card strong{font-size:clamp(17px,2vw,25px)}
 @media(max-width:700px){.report-filter{display:grid;grid-template-columns:1fr}.report-filter label{min-width:0}}
+
+.backup-actions{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.secondary-button{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 15px;border:1px solid #dce4e9;border-radius:8px;background:#fff;color:#344256;font-size:11px;font-weight:700;cursor:pointer}
+.backup-actions .primary-button{margin:0}
