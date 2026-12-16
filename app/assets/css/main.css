@@ -217,3 +217,6 @@ button:focus-visible,.primary-button:focus-visible,.secondary-button:focus-visib
 .chart-labels{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:7px;text-align:center;color:#718078;font-size:10px}
 .chart-bars{align-items:end}
 .chart-bars i{min-height:3px}
+
+.product-form-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.product-form-actions .primary-button{margin:0}
+@media(max-width:700px){.product-form-actions{display:grid;grid-template-columns:1fr}.product-form-actions button{width:100%}}
