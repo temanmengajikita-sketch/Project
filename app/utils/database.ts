@@ -85,6 +85,39 @@ export async function saveProduct(input: Partial<Product> & { name: string; sell
   else { const data=readBrowser(); const index=data.products.findIndex((p:Product)=>p.id===product.id); if(index>=0)data.products[index]=product;else data.products.push(product);writeBrowser(data) }
   return product
 }
+export async function adjustStock(productId:string,delta:number,note:string):Promise<number> {
+  await initDatabase()
+  if(!Number.isInteger(delta)||delta===0) throw new Error('Perubahan stok harus berupa bilangan bulat selain nol.')
+  const reason=note.trim()
+  if(!reason) throw new Error('Alasan penyesuaian stok wajib diisi.')
+  const timestamp=now()
+  if(connection) {
+    await connection.beginTransaction()
+    try {
+      const found=await connection.query('SELECT stock_base FROM products WHERE id=? AND active=1',[productId])
+      if(!found.values?.length) throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.')
+      const next=Number(found.values[0].stock_base)+delta
+      if(next<0) throw new Error('Stok tidak boleh menjadi negatif.')
+      await connection.run('UPDATE products SET stock_base=?,updated_at=? WHERE id=?',[next,timestamp,productId])
+      await connection.run('INSERT INTO stock_movements (id,product_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?)',[id(),productId,'adjustment',delta,reason,timestamp])
+      const payload={productId,delta,stockAfter:next,note:reason,createdAt:timestamp}
+      await connection.run('INSERT INTO sync_outbox (id,entity_type,entity_id,operation,payload,created_at) VALUES (?,?,?,?,?,?)',[id(),'stock_adjustment',productId,'upsert',JSON.stringify(payload),timestamp])
+      await connection.commitTransaction()
+      return next
+    } catch(error) { await connection.rollbackTransaction(); throw error }
+  }
+  const data=readBrowser()
+  const product=data.products.find((item:Product)=>item.id===productId&&item.active!==false)
+  if(!product) throw new Error('Produk tidak ditemukan atau sudah dinonaktifkan.')
+  const next=Number(product.stockBase)+delta
+  if(next<0) throw new Error('Stok tidak boleh menjadi negatif.')
+  product.stockBase=next
+  product.updatedAt=timestamp
+  data.outbox.push({id:id(),entityType:'stock_adjustment',entityId:productId,operation:'upsert',payload:{productId,delta,stockAfter:next,note:reason,createdAt:timestamp},createdAt:timestamp,attempts:0,status:'pending'})
+  writeBrowser(data)
+  return next
+}
+
 export async function deleteProduct(productId: string) {
   await initDatabase()
   if (connection) await connection.run('UPDATE products SET active=0,updated_at=? WHERE id=?',[now(),productId])
