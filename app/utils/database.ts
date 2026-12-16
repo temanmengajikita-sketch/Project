@@ -332,3 +332,24 @@ export async function importBackup(file:File):Promise<void> {
     writeBrowser(normalized)
   }
 }
+
+
+export async function listPendingSync(limit=100):Promise<any[]> {
+  await initDatabase()
+  const safeLimit=Math.max(1,Math.min(500,Math.floor(limit)))
+  if(!connection) return readBrowser().outbox.filter((row:any)=>row.status!=='synced').slice(0,safeLimit).map((row:any)=>({...row,payload:typeof row.payload==='string'?JSON.parse(row.payload):row.payload}))
+  const result=await connection.query("SELECT id,entity_type as entityType,entity_id as entityId,operation,payload,created_at as createdAt,attempts,status FROM sync_outbox WHERE status<>'synced' ORDER BY created_at LIMIT ?",[safeLimit])
+  return (result.values??[]).map((row:any)=>({...row,payload:typeof row.payload==='string'?JSON.parse(row.payload):row.payload}))
+}
+export async function completeSync(ids:string[]):Promise<void> {
+  await initDatabase()
+  if(!ids.length)return
+  if(connection){for(const syncId of ids)await connection.run("UPDATE sync_outbox SET status='synced',last_error=NULL WHERE id=?",[syncId])}
+  else{const data=readBrowser();for(const row of data.outbox)if(ids.includes(row.id))row.status='synced';writeBrowser(data)}
+}
+export async function failSync(ids:string[],message:string):Promise<void> {
+  await initDatabase()
+  const safeMessage=message.slice(0,500)
+  if(connection){for(const syncId of ids)await connection.run("UPDATE sync_outbox SET attempts=attempts+1,status='pending',last_error=? WHERE id=?",[safeMessage,syncId])}
+  else{const data=readBrowser();for(const row of data.outbox)if(ids.includes(row.id)){row.attempts=(row.attempts||0)+1;row.status='pending';row.lastError=safeMessage}writeBrowser(data)}
+}
