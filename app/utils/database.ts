@@ -225,7 +225,7 @@ export async function voidSale(saleId:string,reason:string) {
   if(connection) {
     await connection.beginTransaction()
     try {
-      const saleResult=await connection.query("SELECT id,total,payment_method,status FROM sales WHERE id=?",[saleId])
+      const saleResult=await connection.query("SELECT id,total,payment_method,status,cashier_session_id FROM sales WHERE id=?",[saleId])
       const sale=saleResult.values?.[0] as any
       if(!sale)throw new Error('Transaksi tidak ditemukan.')
       if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
