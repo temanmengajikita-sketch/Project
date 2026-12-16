@@ -172,6 +172,11 @@ export async function listOpenBills():Promise<any[]> {
   const result=await connection.query('SELECT id,label,payload,created_at as createdAt,updated_at as updatedAt FROM open_bills ORDER BY updated_at DESC')
   return result.values??[]
 }
+export async function deleteOpenBill(billId:string) {
+  await initDatabase()
+  if(connection) await connection.run('DELETE FROM open_bills WHERE id=?',[billId])
+  else {const data=readBrowser();data.openBills=(data.openBills??[]).filter((bill:any)=>bill.id!==billId);writeBrowser(data)}
+}
 export async function saveCashEntry(type:'in'|'out',category:string,amount:number,note='') {
   await initDatabase();if(!Number.isInteger(amount)||amount<=0)throw new Error('Nominal harus berupa bilangan positif.')
   const entry={id:id(),type,category,amount,note,createdAt:now()}
