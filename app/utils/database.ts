@@ -494,7 +494,8 @@ export async function importBackup(file:File):Promise<void> {
     const categories=(source.categories??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at')}))
     const units=(source.units??[]).map((row:any)=>({...row,baseFactor:Number(pick(row,'baseFactor','base_factor')??1)}))
     const openBills=(source.openBills??source.open_bills??[]).map((row:any)=>({...row,createdAt:pick(row,'createdAt','created_at'),updatedAt:pick(row,'updatedAt','updated_at'),payload:row.payload}))
-    const normalized={categories,units,products,sales,cashEntries,sessions,outbox,openBills}
+    const stockMovements=(source.stockMovements??source.stock_movements??[]).map((row:any)=>({...row,product_id:pick(row,'product_id','productId'),sale_id:pick(row,'sale_id','saleId'),movement_type:pick(row,'movement_type','movementType'),quantity_delta:Number(pick(row,'quantity_delta','quantityDelta')??0),created_at:pick(row,'created_at','createdAt')}))
+    const normalized={categories,units,products,sales,cashEntries,sessions,outbox,openBills,stockMovements}
     writeBrowser(normalized)
   }
 }
