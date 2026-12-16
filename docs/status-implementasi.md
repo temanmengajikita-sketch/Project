@@ -11,6 +11,7 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Penyesuaian stok manual dengan validasi stok minimum nol, riwayat pergerakan, dan antrean sinkronisasi.
 - [x] Filter daftar produk berdasarkan stok aman, menipis, dan kosong.
 - [x] Riwayat stok per produk untuk stok awal, penjualan, pembatalan transaksi, serta penyesuaian manual; tersedia di SQLite Android dan fallback browser.
+- [x] Filter riwayat stok berdasarkan stok masuk/keluar dan rentang tanggal.
 - [x] Stok awal produk baru dicatat sebagai pergerakan persediaan dan antrean sinkronisasi.
 - [x] Checkout dengan validasi stok dan transaksi database atomik.
 - [x] Ringkasan dashboard, riwayat penjualan, open bills, arus kas.
