@@ -16,19 +16,23 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Migrasi kolom harga modal untuk database yang sudah pernah dibuat.
 
 ## Belum selesai dan tidak boleh dianggap tersedia
-- [ ] Impor/pemulihan backup ZIP/JSON dengan validasi checksum.
+- [x] Impor/pemulihan backup JSON dengan validasi SHA-256 dan transaksi database.
+- [ ] Format ZIP dan pengujian pemulihan pada perangkat Android.
 - [x] Pembatalan transaksi dengan alasan, pembalikan stok, dan pencatatan kas keluar.
 - [ ] Pengujian pembatalan transaksi pada perangkat Android.
 - [x] Fondasi sesi kasir buka/tutup dan rekonsiliasi kas.
 - [ ] Pengujian sesi kasir pada perangkat Android.
 - [x] Layar produk/kategori/kasir terhubung ke repository.
 - [ ] Uji alur transaksi end-to-end pada perangkat Android.
-- [ ] Pembayaran QRIS dengan konfirmasi manual.
-- [ ] Integrasi kamera/barcode Android.
+- [x] Konfirmasi manual pembayaran QRIS sebelum transaksi dicatat (tanpa integrasi payment gateway).
+- [x] Input barcode/SKU manual untuk menambahkan produk ke keranjang.
+- [ ] Pemindaian barcode menggunakan kamera Android.
 - [ ] Plugin printer Bluetooth Classic dan USB ESC/POS.
 - [ ] Sinkronisasi Google Spreadsheet dengan konfigurasi, retry, idempotensi, dan kebijakan konflik.
 - [ ] Tema gelap/terang dan bahasa Indonesia/Inggris.
 - [ ] Pengumuman dari spreadsheet.
+- [x] Ekspor laporan penjualan ke CSV.
+- [x] Simpan dan muat kembali tagihan tertunda.
 - [ ] Pengujian unit, integrasi, dan perangkat Android.
 
 ## Catatan laporan
