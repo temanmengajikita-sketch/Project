@@ -113,8 +113,9 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
         subtotal+=price*item.quantity
         lines.push({product:p,quantity:item.quantity,price,discount,lineTotal})
       }
-      const discount=Math.max(0,Math.min(subtotal,Math.round(input.discount||0)))
-      const total=subtotal-discount-lines.reduce((sum,l)=>sum+l.discount,0)
+      const lineDiscountTotal=lines.reduce((sum,l)=>sum+l.discount,0)
+      const discount=Math.max(0,Math.min(subtotal-lineDiscountTotal,Math.round(input.discount||0)))
+      const total=subtotal-discount-lineDiscountTotal
       if(input.paymentMethod==='cash'&&input.amountPaid<total) throw new Error('Uang pembayaran kurang.')
       const amountPaid=input.paymentMethod==='cash'?Math.round(input.amountPaid):total
       const change=Math.max(0,amountPaid-total)
@@ -134,10 +135,10 @@ export async function checkout(input: SaleInput): Promise<SaleResult> {
   }
   const data=readBrowser();let subtotal=0;const lines=[]
   for(const item of input.items){const p=data.products.find((x:Product)=>x.id===item.productId);if(!p)throw new Error('Produk tidak ditemukan.');if(item.quantity<=0||p.stockBase<item.quantity)throw new Error('Jumlah atau stok produk tidak mencukupi.');const price=item.unitPrice??p.sellPrice;const lineDiscount=Math.min(price*item.quantity,Math.max(0,Math.round(item.discount||0)));subtotal+=price*item.quantity;lines.push({p,item,price,lineDiscount,lineTotal:price*item.quantity-lineDiscount})}
-  const discount=Math.min(subtotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lines.reduce((s,l)=>s+l.lineDiscount,0)
+  const lineDiscountTotal=lines.reduce((s,l)=>s+l.lineDiscount,0);const discount=Math.min(subtotal-lineDiscountTotal,Math.max(0,Math.round(input.discount||0)));const total=subtotal-discount-lineDiscountTotal
   if(input.paymentMethod==='cash'&&input.amountPaid<total)throw new Error('Uang pembayaran kurang.')
   for(const line of lines)line.p.stockBase-=line.item.quantity
-  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),status:'completed'}
+  const sale={id:id(),date:now(),createdAt:now(),subtotal,discount:discount+lines.reduce((s,l)=>s+l.lineDiscount,0),total,paymentMethod:input.paymentMethod,amountPaid:input.paymentMethod==='cash'?input.amountPaid:total,change:Math.max(0,input.amountPaid-total),items:lines.reduce((s,l)=>s+l.item.quantity,0),itemsDetail:lines.map(l=>({productId:l.p.id,quantity:l.item.quantity})),status:'completed'}
   if(input.paymentMethod==='cash'){const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=(session.expectedCash||session.openingCash||0)+total}data.sales.unshift(sale);data.outbox.push({id:id(),entityType:'sale',entityId:sale.id,payload:sale,status:'pending',createdAt:now()});writeBrowser(data)
   return {id:sale.id,subtotal,discount:sale.discount,total,amountPaid:sale.amountPaid,change:sale.change,createdAt:sale.createdAt}
 }
@@ -235,15 +236,17 @@ export async function voidSale(saleId:string,reason:string) {
         await connection.run('INSERT INTO stock_movements (id,product_id,sale_id,movement_type,quantity_delta,note,created_at) VALUES (?,?,?,?,?,?,?)',[id(),item.product_id,saleId,'void',item.quantity,reason,now()])
       }
       await connection.run("UPDATE sales SET status='void',reversed_at=? WHERE id=? AND status<>'void'",[now(),saleId])
-      if(sale.payment_method==='cash')await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId])
+      if(sale.payment_method==='cash'){await connection.run("INSERT INTO cash_entries (id,type,category,amount,note,created_at,sale_id) VALUES (?,?,?,?,?,?,?)",[id(),'out','Pembatalan penjualan',sale.total,reason,now(),saleId]);if(sale.cashier_session_id)await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash-?) WHERE id=?",[sale.total,sale.cashier_session_id])}
       await connection.commitTransaction()
     } catch(error) {await connection.rollbackTransaction();throw error}
   } else {
     const data=readBrowser();const sale=data.sales.find((s:any)=>s.id===saleId)
     if(!sale)throw new Error('Transaksi tidak ditemukan.')
     if(sale.status==='void')throw new Error('Transaksi ini sudah dibatalkan.')
+    if(Array.isArray(sale.itemsDetail)){for(const line of sale.itemsDetail){const product=data.products.find((p:Product)=>p.id===line.productId);if(product)product.stockBase+=line.quantity}}
     sale.status='void';sale.voidReason=reason;sale.reversedAt=now()
     data.cashEntries.push({id:id(),type:'out',category:'Pembatalan penjualan',amount:sale.total,note:reason,createdAt:now(),saleId})
+    const session=data.sessions.find((s:any)=>s.status==='open');if(session&&sale.paymentMethod==='cash')session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)-sale.total)
     writeBrowser(data)
   }
   return true
