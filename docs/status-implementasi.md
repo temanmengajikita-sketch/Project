@@ -9,6 +9,8 @@ Status diperbarui berdasarkan kode yang benar-benar masuk ke repositori.
 - [x] Penyimpanan fallback browser untuk pengembangan.
 - [x] Repository produk, kategori, satuan.
 - [x] Penyesuaian stok manual dengan validasi stok minimum nol, riwayat pergerakan, dan antrean sinkronisasi.
+- [x] Filter daftar produk berdasarkan stok aman, menipis, dan kosong.
+- [x] Riwayat stok per produk untuk stok awal, penjualan, pembatalan transaksi, serta penyesuaian manual; tersedia di SQLite Android dan fallback browser.
 - [x] Stok awal produk baru dicatat sebagai pergerakan persediaan dan antrean sinkronisasi.
 - [x] Checkout dengan validasi stok dan transaksi database atomik.
 - [x] Ringkasan dashboard, riwayat penjualan, open bills, arus kas.
