@@ -231,3 +231,29 @@ button:focus-visible,.primary-button:focus-visible,.secondary-button:focus-visib
 .dark-mode .stock-safe{background:#164e3b;color:#bbf7d0}
 .dark-mode .stock-low{background:#59421a;color:#fde68a}
 .dark-mode .stock-empty{background:#5b2525;color:#fecaca}
+
+
+/* Transaction history and cancellation audit */
+.transaction-filters{margin:10px 0 14px}
+.transaction-list>div{align-items:center;gap:12px}
+.transaction-list>div>span{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.transaction-list .secondary-button,.transaction-list .danger-button{margin:0}
+.transaction-detail{margin-top:14px}
+.transaction-status-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:10px;background:#eaf5f0;color:#087a58;font-size:12px}
+.transaction-status-line span{color:#718078;text-align:right}
+.transaction-items{margin:12px 0}
+.transaction-items>div{display:flex;justify-content:space-between;gap:12px}
+.transaction-totals{display:grid;gap:8px;padding-top:12px;border-top:1px solid #e5ece8}
+.transaction-totals>div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.transaction-grand-total{padding-top:8px;border-top:1px dashed #d4ded8;font-size:16px!important}
+.void-audit{margin-top:16px;padding:14px;border:1px solid #efcaca;border-radius:12px;background:#fff6f6;color:#713434}
+.void-audit h4{margin:0 0 8px;font-size:14px}
+.void-audit p{margin:6px 0;font-size:13px}
+.void-audit small{display:block;margin-top:10px;color:#875b5b;line-height:1.5}
+.dark-mode .transaction-status-line{background:#164e3b;color:#d1fae5}
+.dark-mode .transaction-status-line span{color:#aab5c5}
+.dark-mode .transaction-totals{border-color:#374151}
+.dark-mode .transaction-grand-total{border-color:#4b5563}
+.dark-mode .void-audit{background:#3b2025;border-color:#71343b;color:#fecaca}
+.dark-mode .void-audit small{color:#f0aeb5}
+@media(max-width:700px){.transaction-list>div{align-items:flex-start;flex-direction:column}.transaction-list>div>span{width:100%;justify-content:flex-start}.transaction-list>div>span button{flex:1}.transaction-status-line{align-items:flex-start;flex-direction:column}.transaction-status-line span{text-align:left}}
