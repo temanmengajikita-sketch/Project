@@ -195,7 +195,7 @@ export async function saveCashEntry(type:'in'|'out',category:string,amount:numbe
   const entry={id:id(),type,category:category.trim(),amount,note,createdAt:now()}
   if(!entry.category)throw new Error('Kategori arus kas wajib diisi.')
   if(connection){await connection.beginTransaction();try{await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,entry.category,amount,note,entry.createdAt]);await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(0,expected_cash+?) WHERE status='open'",[type==='in'?amount:-amount]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
-  else{const data=readBrowser();data.cashEntries.push(entry);const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)+(type==='in'?amount:-amount));writeBrowser(data)}
+  else{const data=readBrowser();data.cashEntries.push(entry);const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=Math.max(0,(session.expectedCash||0)+(type==='in'?amount:-amount));writeBrowser(data)}
   return entry
 }
 export async function listCashEntries():Promise<any[]> {
