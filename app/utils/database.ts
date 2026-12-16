@@ -179,9 +179,10 @@ export async function deleteOpenBill(billId:string) {
 }
 export async function saveCashEntry(type:'in'|'out',category:string,amount:number,note='') {
   await initDatabase();if(!Number.isInteger(amount)||amount<=0)throw new Error('Nominal harus berupa bilangan positif.')
-  const entry={id:id(),type,category,amount,note,createdAt:now()}
-  if(connection)await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,category,amount,note,entry.createdAt])
-  else{const data=readBrowser();data.cashEntries.push(entry);writeBrowser(data)}
+  const entry={id:id(),type,category:category.trim(),amount,note,createdAt:now()}
+  if(!entry.category)throw new Error('Kategori arus kas wajib diisi.')
+  if(connection){await connection.beginTransaction();try{await connection.run('INSERT INTO cash_entries (id,type,category,amount,note,created_at) VALUES (?,?,?,?,?,?)',[entry.id,type,entry.category,amount,note,entry.createdAt]);await connection.run("UPDATE cashier_sessions SET expected_cash=MAX(opening_cash,expected_cash+?) WHERE status='open'",[type==='in'?amount:-amount]);await connection.commitTransaction()}catch(error){await connection.rollbackTransaction();throw error}}
+  else{const data=readBrowser();data.cashEntries.push(entry);const session=data.sessions.find((s:any)=>s.status==='open');if(session)session.expectedCash=Math.max(session.openingCash||0,(session.expectedCash||0)+(type==='in'?amount:-amount));writeBrowser(data)}
   return entry
 }
 export async function listCashEntries():Promise<any[]> {
