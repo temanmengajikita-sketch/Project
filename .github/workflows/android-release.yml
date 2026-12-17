@@ -135,7 +135,51 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          script: cd android && ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace
+          script: |
+            set -euo pipefail
+            echo "Menunggu Android Package Manager siap sebelum memasang APK tes..."
+            ready=false
+            for attempt in $(seq 1 90); do
+              if [ "$(adb shell service check package 2>/dev/null | tr -d '\r')" = "Service package: found" ] \
+                && adb shell pm list packages >/dev/null 2>&1; then
+                ready=true
+                break
+              fi
+              sleep 2
+            done
+            if [ "$ready" != true ]; then
+              echo "Package Manager emulator tidak siap setelah 180 detik." >&2
+              adb logcat -d -b crash -b system -t 1500 || true
+              exit 1
+            fi
+
+            cd android
+            # system_server kadang restart saat emulator mulai memasang APK.
+            # Jika install gagal karena service package sementara hilang, tunggu
+            # service pulih lalu ulangi connectedDebugAndroidTest satu kali.
+            for attempt in 1 2; do
+              if ./gradlew connectedDebugAndroidTest --no-daemon --stacktrace; then
+                exit 0
+              fi
+              if [ "$attempt" -eq 2 ]; then
+                echo "Tes Android tetap gagal setelah satu percobaan ulang." >&2
+                exit 1
+              fi
+              echo "Percobaan pertama gagal; menunggu Package Manager pulih..."
+              ready=false
+              for wait_attempt in $(seq 1 90); do
+                if [ "$(adb shell service check package 2>/dev/null | tr -d '\r')" = "Service package: found" ] \
+                  && adb shell pm list packages >/dev/null 2>&1; then
+                  ready=true
+                  break
+                fi
+                sleep 2
+              done
+              if [ "$ready" != true ]; then
+                adb logcat -d -b crash -b system -t 1500 || true
+                exit 1
+              fi
+            done
 
       - name: Validasi APK
         id: apk
