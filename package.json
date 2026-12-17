@@ -28,7 +28,7 @@
     "@capacitor/cli": "^8.0.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0",
-    "vue-tsc": "^3.2.0",
+    "vue-tsc": "3.4.1",
     "vitest": "^3.2.0"
   }
 }
