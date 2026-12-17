@@ -51,7 +51,8 @@ jobs:
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Instal dependensi
-        run: bun install
+        # Hindari metadata cache/mirror npm yang tertinggal pada runner; gunakan registry resmi.
+        run: bun install --no-cache --registry=https://registry.npmjs.org/
 
       - name: Pemeriksaan tipe
         run: bun run typecheck
