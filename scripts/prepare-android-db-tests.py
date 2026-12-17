@@ -26,6 +26,14 @@ if "androidx.test:runner" not in text:
         )
 gradle.write_text(text)
 
+# Hapus tes contoh Capacitor yang memakai package placeholder com.getcapacitor.app.
+# Package aplikasi sebenarnya adalah com.kasirinaja.app; tes contoh ini tidak
+# menguji perilaku aplikasi dan menyebabkan connectedDebugAndroidTest gagal.
+android_test_root = Path("android/app/src/androidTest/java")
+if android_test_root.exists():
+    for sample_test in android_test_root.rglob("ExampleInstrumentedTest.java"):
+        sample_test.unlink()
+
 test = Path("android/app/src/androidTest/java/com/kasirinaja/app/StockDatabaseInstrumentedTest.java")
 test.parent.mkdir(parents=True, exist_ok=True)
 test.write_text(r"""
